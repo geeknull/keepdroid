@@ -1,0 +1,51 @@
+# Contributing to DroidArk
+
+Contributions are welcome across the shared Rust engine (`crates/droidark-core`), the CLI (`crates/droidark-cli`), the Tauri v2 desktop app (`apps/desktop`), and bilingual documentation.
+
+## Development setup
+
+Install the required toolchains before running checks:
+
+- Rust stable with `rustfmt` and `clippy`
+- Node.js 22+ and `pnpm`
+- Android `adb` (or an Android emulator for end-to-end verification)
+
+Install desktop frontend dependencies inside `apps/desktop`:
+
+```sh
+cd apps/desktop
+pnpm install
+```
+
+## Architecture rules
+
+- Keep backup, scanning, mount deduplication, verification, and ADB protocol logic inside `crates/droidark-core`.
+- Keep `crates/droidark-cli` and `apps/desktop/src-tauri` as thin shells over `droidark-core`.
+- Never silently skip directories such as `/sdcard/Android/data` or `/sdcard/Android/obb`. Every skipped or deduplicated path must be recorded in the audit report.
+- Never silently hard-delete host files in mirror mode. Move extras into `_droidark_removed/<run-id>/` unless the caller explicitly requests permanent deletion.
+- Never commit personal usernames, local absolute paths, private device serials, or real user data.
+
+## Required checks before opening a pull request
+
+Run every check below from the repository root:
+
+```sh
+cargo fmt --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo doc --no-deps
+cd apps/desktop && pnpm typecheck && pnpm lint && pnpm build
+```
+
+## Commit style
+
+Use Conventional Commits with concise, imperative subjects:
+
+- `feat(core): add case-collision mapping during backup planning`
+- `fix(adb): guard against zip slip during platform-tools extraction`
+- `docs: update mirror quarantine layout in README`
+- `ci: add macOS desktop build verification`
+
+## Licensing
+
+By contributing to DroidArk, you agree that your contributions are dual-licensed under MIT and Apache-2.0 as described in [LICENSE](LICENSE).

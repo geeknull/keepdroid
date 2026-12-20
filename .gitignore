@@ -1,0 +1,18 @@
+# Rust / Cargo
+/target
+apps/desktop/src-tauri/target/
+
+# Node / Frontend
+node_modules/
+apps/desktop/dist/
+
+# macOS / IDE
+.DS_Store
+Thumbs.db
+*.swp
+.vscode/
+.idea/
+
+# Local test logs & temporary backups
+*.log
+tmp/
