@@ -269,13 +269,11 @@ export function FilesView({ selectedDevice, t }: FilesViewProps) {
               type="button"
               disabled={!onlineSerial}
               onClick={() => loadDirectory(r.path)}
-              className="rounded-md border px-2.5 py-1 font-mono text-[11px] transition hover:opacity-80 disabled:opacity-40"
-              style={{
-                borderColor:
-                  currentPath === r.path ? "var(--accent)" : "var(--border-hairline)",
-                backgroundColor:
-                  currentPath === r.path ? "var(--accent-soft)" : "var(--bg-surface)",
-              }}
+              className={`rounded-md border px-2.5 py-1 font-mono text-[11px] hover:opacity-80 disabled:opacity-40 ${
+                currentPath === r.path
+                  ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]"
+                  : "border-[var(--border-hairline)] bg-[var(--bg-surface)]"
+              }`}
             >
               {r.path}
             </button>
@@ -284,11 +282,11 @@ export function FilesView({ selectedDevice, t }: FilesViewProps) {
             type="button"
             disabled={!onlineSerial}
             onClick={() => loadDirectory("/")}
-            className="rounded-md border px-2.5 py-1 font-mono text-[11px] transition hover:opacity-80 disabled:opacity-40"
-            style={{
-              borderColor: currentPath === "/" ? "var(--accent)" : "var(--border-hairline)",
-              backgroundColor: currentPath === "/" ? "var(--accent-soft)" : "var(--bg-surface)",
-            }}
+            className={`rounded-md border px-2.5 py-1 font-mono text-[11px] hover:opacity-80 disabled:opacity-40 ${
+              currentPath === "/"
+                ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]"
+                : "border-[var(--border-hairline)] bg-[var(--bg-surface)]"
+            }`}
           >
             / (root)
           </button>
@@ -421,10 +419,10 @@ export function FilesView({ selectedDevice, t }: FilesViewProps) {
               >
                 <tr>
                   <th className="px-4 py-2 font-medium">{t.filesColName}</th>
-                  <th className="w-28 px-3 py-2 font-medium">{t.filesColPerms}</th>
-                  <th className="w-24 px-3 py-2 text-right font-medium">{t.filesColSize}</th>
-                  <th className="w-36 px-3 py-2 font-medium">{t.filesColModified}</th>
-                  <th className="w-28 px-3 py-2 text-right font-medium">{t.filesColActions}</th>
+                  <th className="w-32 whitespace-nowrap px-3 py-2 font-medium">{t.filesColPerms}</th>
+                  <th className="w-24 whitespace-nowrap px-3 py-2 text-right font-medium">{t.filesColSize}</th>
+                  <th className="w-40 whitespace-nowrap px-3 py-2 font-medium">{t.filesColModified}</th>
+                  <th className="w-28 whitespace-nowrap px-3 py-2 text-right font-medium">{t.filesColActions}</th>
                 </tr>
               </thead>
               <tbody>
@@ -475,19 +473,19 @@ export function FilesView({ selectedDevice, t }: FilesViewProps) {
                         </div>
                       </td>
                       <td
-                        className="px-3 py-2 font-mono text-[11px]"
+                        className="whitespace-nowrap px-3 py-2 font-mono text-[11px]"
                         style={{ color: "var(--text-muted)" }}
                       >
                         {entry.permissions ?? "-"}
                       </td>
                       <td
-                        className="px-3 py-2 text-right tabular-nums"
+                        className="whitespace-nowrap px-3 py-2 text-right tabular-nums"
                         style={{ color: "var(--text-secondary)" }}
                       >
                         {entry.kind === "file" ? formatBytes(entry.size_bytes) : "-"}
                       </td>
                       <td
-                        className="px-3 py-2 text-[11px] tabular-nums"
+                        className="whitespace-nowrap px-3 py-2 text-[11px] tabular-nums"
                         style={{ color: "var(--text-muted)" }}
                       >
                         {formatUnixSecs(entry.mtime_secs)}

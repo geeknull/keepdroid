@@ -314,7 +314,7 @@ const zhCN: TranslationKeys = {
 
   filesTitle: "伴生手机文件管理",
   filesSubtitle:
-    "与只读备份流程清晰隔离。支持快速切换主存储、其他存储区以及 `/` 根目录外层可读目录。",
+    "与只读备份流程清晰隔离。支持快速切换主存储、其他存储区以及 / 根目录外层可读目录。",
   filesRootJump: "快捷根目录",
   filesSearchPlaceholder: "在当前目录下按名称搜索...",
   filesSearchBtn: "搜索",

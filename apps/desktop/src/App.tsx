@@ -350,15 +350,11 @@ export default function App() {
                       void refreshHistory();
                     }
                   }}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium transition"
-                  style={
+                  className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium ${
                     active
-                      ? {
-                          backgroundColor: "var(--accent-soft)",
-                          color: "var(--accent-text)",
-                        }
-                      : { color: "var(--text-secondary)" }
-                  }
+                      ? "bg-[var(--accent-soft)] text-[var(--accent-text)]"
+                      : "bg-transparent text-[var(--text-secondary)] hover:bg-black/5 dark:hover:bg-white/5"
+                  }`}
                 >
                   <Icon className="h-4 w-4 shrink-0" />
                   <span>{item.label}</span>

@@ -170,13 +170,14 @@ export function HistoryView({
                     key={run.run_id}
                     type="button"
                     onClick={() => {
+                      setTab("summary");
                       onSelectRun(run.run_id);
                     }}
-                    className="w-full rounded-lg border p-3 text-left transition"
-                    style={{
-                      backgroundColor: selected ? "var(--bg-surface)" : "transparent",
-                      borderColor: selected ? "var(--accent)" : "var(--border-hairline)",
-                    }}
+                    className={`w-full rounded-lg border p-3 text-left ${
+                      selected
+                        ? "border-[var(--accent)] bg-[var(--bg-surface)]"
+                        : "border-[var(--border-hairline)] bg-transparent hover:bg-black/5 dark:hover:bg-white/5"
+                    }`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5">
@@ -288,12 +289,11 @@ export function HistoryView({
                     onClick={() => {
                       setTab(item.id);
                     }}
-                    className="border-b-2 px-3 py-2 text-xs font-medium transition"
-                    style={
+                    className={`border-b-2 px-3 py-2 text-xs font-medium ${
                       tab === item.id
-                        ? { borderColor: "var(--accent)", color: "var(--accent-text)" }
-                        : { borderColor: "transparent", color: "var(--text-muted)" }
-                    }
+                        ? "border-[var(--accent)] text-[var(--accent-text)]"
+                        : "border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                    }`}
                   >
                     {item.label}
                   </button>
