@@ -389,15 +389,20 @@ async fn snapshot_backup_isolates_locked_cache_verifies_and_persists_shared_hist
     assert!(ver.checksum_mismatches.is_empty());
     assert_eq!(ver.matched_files, 7);
 
-    // Shared history ledger loads cleanly and contains the Chinese Markdown audit report.
+    // Shared history ledger loads cleanly and renders dynamically in both locales.
     let loaded_runs = history.list_runs().unwrap();
     assert_eq!(loaded_runs.len(), 1);
     assert_eq!(loaded_runs[0].run_id, record.run_id);
-    let md = history
+    let md_zh = history
         .load_report_markdown(&record.run_id, Locale::ZhCn)
         .unwrap();
-    assert!(md.contains("DroidArk 备份与校验审计报告"));
-    assert!(md.contains("widget_lock.bin"));
+    assert!(md_zh.contains("DroidArk 备份与校验审计报告"));
+    assert!(md_zh.contains("widget_lock.bin"));
+    let md_en = history
+        .load_report_markdown(&record.run_id, Locale::EnUs)
+        .unwrap();
+    assert!(md_en.contains("DroidArk Audit Report"));
+    assert!(md_en.contains("widget_lock.bin"));
 }
 
 #[tokio::test]

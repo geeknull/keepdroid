@@ -121,17 +121,13 @@ impl HistoryStore {
         })
     }
 
-    /// Reads the stored Markdown audit report for a run, or renders one from `manifest.json`.
+    /// Renders the Markdown audit report for a run in the requested `locale` from `manifest.json`.
+    ///
+    /// Disk `report.md` is still written on [`Self::save_run`] for standalone viewing, while
+    /// rendering from the structured manifest guarantees live CLI `--lang` and Desktop language
+    /// switches always show the report in the active locale.
     pub fn load_report_markdown(&self, run_id: &RunId, locale: Locale) -> CoreResult<String> {
         let record = self.load_run(run_id)?;
-        let report_path = self.run_dir(run_id).join("report.md");
-        if report_path.is_file() {
-            if let Ok(existing) = fs::read_to_string(&report_path) {
-                if !existing.trim().is_empty() {
-                    return Ok(existing);
-                }
-            }
-        }
         Ok(render_markdown_report(&record, locale))
     }
 
