@@ -72,6 +72,7 @@ pub async fn search_entries(
                 mtime_secs: 0,
                 permissions: None,
                 symlink_target: None,
+                accessible: Some(true),
             });
             if matches.len() >= max_results {
                 return Ok(matches);
@@ -90,6 +91,7 @@ pub async fn search_entries(
                 mtime_secs: file.mtime_secs,
                 permissions: None,
                 symlink_target: None,
+                accessible: Some(true),
             });
             if matches.len() >= max_results {
                 return Ok(matches);
@@ -109,9 +111,22 @@ pub async fn download_path(
     is_dir: bool,
     cancel: &CancelToken,
 ) -> CoreResult<()> {
+    download_path_with_progress(backend, serial, remote, local_dest, is_dir, cancel, &|_| {}).await
+}
+
+/// Downloads a remote file or directory to a local host path while forwarding streaming ticks.
+pub async fn download_path_with_progress(
+    backend: &dyn DeviceBackend,
+    serial: &DeviceSerial,
+    remote: &RemotePath,
+    local_dest: &Path,
+    is_dir: bool,
+    cancel: &CancelToken,
+    on_tick: &(dyn Fn(crate::adb::backend::TransferProgressTick) + Send + Sync),
+) -> CoreResult<()> {
     let outcome = if is_dir {
         backend
-            .pull_dir_stream(serial, remote, local_dest, cancel, &|_| {})
+            .pull_dir_stream(serial, remote, local_dest, cancel, on_tick)
             .await?
     } else {
         backend

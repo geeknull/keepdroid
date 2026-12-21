@@ -43,10 +43,14 @@ pub struct DirListing {
 /// Streaming progress update emitted during an `adb pull` invocation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TransferProgressTick {
-    /// Current item or status line reported by ADB.
+    /// Current item or status line reported by ADB or observed on disk.
     pub item: String,
     /// Percent complete when reported by `adb pull` (0..=100).
     pub percent: Option<u8>,
+    /// Live bytes written to the destination during this stream, when measurable.
+    pub bytes_transferred: Option<u64>,
+    /// Live files written to the destination during this stream, when measurable.
+    pub files_transferred: Option<u64>,
 }
 
 /// Outcome of a directory-level or file-level pull invocation.
@@ -477,6 +481,7 @@ impl DeviceBackend for FakeDeviceBackend {
                         "----------".to_string()
                     }),
                     symlink_target: None,
+                    accessible: Some(*readable),
                 },
                 FakeFsNode::Dir {
                     mtime_secs,
@@ -493,6 +498,7 @@ impl DeviceBackend for FakeDeviceBackend {
                         "d---------".to_string()
                     }),
                     symlink_target: None,
+                    accessible: Some(*readable),
                 },
                 FakeFsNode::Symlink { target, mtime_secs } => RemoteDirEntry {
                     name: node_path.file_name().to_string(),
@@ -502,6 +508,7 @@ impl DeviceBackend for FakeDeviceBackend {
                     mtime_secs: *mtime_secs,
                     permissions: Some("lrwxrwxrwx".to_string()),
                     symlink_target: Some(target.clone()),
+                    accessible: None,
                 },
             };
             entries.push(entry);
@@ -673,6 +680,8 @@ impl DeviceBackend for FakeDeviceBackend {
                     on_tick(TransferProgressTick {
                         item: path.to_string(),
                         percent: Some(100),
+                        bytes_transferred: Some(bytes.len() as u64),
+                        files_transferred: Some(1),
                     });
                 }
                 FakeFsNode::Symlink { .. } => {}

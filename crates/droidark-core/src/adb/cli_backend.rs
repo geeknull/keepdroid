@@ -1,11 +1,12 @@
 //! Production ADB CLI backend wrapping child processes with cooperative cancellation.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::time::{Duration, SystemTime};
 
 use async_trait::async_trait;
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
+use tokio::io::AsyncReadExt;
 use tokio::process::Command;
 
 use crate::adb::backend::{
@@ -134,6 +135,38 @@ impl AdbCliBackend {
                             if !raw_t.is_empty() {
                                 out.insert(p, raw_t.to_string());
                             }
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// Probes real directory read/traverse accessibility (`[ -r "$p" ] && [ -x "$p" ]`) under the
+    /// active ADB shell user, capturing both Unix DAC and SELinux denials in one batched call.
+    async fn check_dir_accessibility(
+        &self,
+        serial: &DeviceSerial,
+        dirs: &[RemotePath],
+        cancel: &CancelToken,
+    ) -> BTreeMap<RemotePath, bool> {
+        let mut out = BTreeMap::new();
+        for chunk in dirs.chunks(64) {
+            if cancel.is_cancelled() {
+                break;
+            }
+            let escaped: Vec<String> = chunk.iter().map(|p| shell_escape(p.as_str())).collect();
+            let script = format!(
+                "for p in {}; do if [ -r \"$p\" ] && [ -x \"$p\" ]; then printf '1\\t%s\\n' \"$p\"; else printf '0\\t%s\\n' \"$p\"; fi; done",
+                escaped.join(" ")
+            );
+            if let Ok(res) = self.run_shell(serial, &script, cancel).await {
+                let text = String::from_utf8_lossy(&res.stdout);
+                for line in text.lines() {
+                    if let Some((flag, raw_p)) = line.split_once('\t') {
+                        if let Ok(p) = RemotePath::parse(raw_p) {
+                            out.insert(p, flag == "1");
                         }
                     }
                 }
@@ -402,6 +435,7 @@ pub fn parse_stat_dir_entries(stdout: &str) -> Vec<RemoteDirEntry> {
             mtime_secs,
             permissions: Some(perms.trim().to_string()),
             symlink_target: None,
+            accessible: None,
         });
     }
     entries
@@ -590,6 +624,40 @@ impl DeviceBackend for AdbCliBackend {
             }
         }
 
+        // Surface direct-child entries whose `stat` failed due to SELinux/DAC denial as explicit
+        // inaccessible entries instead of silently dropping them from the directory listing.
+        let mut seen_paths: BTreeSet<RemotePath> = entries.iter().map(|e| e.path.clone()).collect();
+        for skip in &skipped {
+            if skip.path.parent().as_ref() == Some(path) && seen_paths.insert(skip.path.clone()) {
+                entries.push(RemoteDirEntry {
+                    name: skip.path.file_name().to_string(),
+                    path: skip.path.clone(),
+                    kind: RemoteEntryKind::Directory,
+                    size_bytes: 0,
+                    mtime_secs: 0,
+                    permissions: None,
+                    symlink_target: None,
+                    accessible: Some(false),
+                });
+            }
+        }
+
+        let dir_paths: Vec<RemotePath> = entries
+            .iter()
+            .filter(|e| e.kind == RemoteEntryKind::Directory && e.accessible.is_none())
+            .map(|e| e.path.clone())
+            .collect();
+        if !dir_paths.is_empty() {
+            let access_map = self
+                .check_dir_accessibility(serial, &dir_paths, cancel)
+                .await;
+            for entry in &mut entries {
+                if let Some(&can_access) = access_map.get(&entry.path) {
+                    entry.accessible = Some(can_access);
+                }
+            }
+        }
+
         let symlink_paths: Vec<RemotePath> = entries
             .iter()
             .filter(|e| e.kind == RemoteEntryKind::Symlink)
@@ -721,7 +789,7 @@ impl DeviceBackend for AdbCliBackend {
             .kill_on_drop(true)
             .spawn()?;
 
-        let stdout_pipe = child.stdout.take();
+        let mut stdout_pipe = child.stdout.take();
         let mut stderr_pipe = child.stderr.take();
 
         let stderr_task = tokio::spawn(async move {
@@ -733,30 +801,100 @@ impl DeviceBackend for AdbCliBackend {
         });
 
         let mut stdout_accum = String::new();
-        if let Some(out) = stdout_pipe {
-            let mut lines = BufReader::new(out).lines();
-            loop {
-                let next_line = tokio::select! {
+        let mut line_buf = Vec::<u8>::new();
+        let mut read_buf = [0u8; 4096];
+        let mut stdout_eof = stdout_pipe.is_none();
+        let mut last_percent: Option<u8> = None;
+        let mut last_disk_bytes = 0u64;
+        let mut last_disk_files = 0u64;
+        let mut last_item = remote_dir.to_string();
+
+        let mut ticker = tokio::time::interval(Duration::from_millis(350));
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        // Consume initial immediate tick so first poll happens after 350ms.
+        ticker.tick().await;
+
+        while !stdout_eof {
+            let read_res = if let Some(ref mut out) = stdout_pipe {
+                tokio::select! {
                     _ = cancel.cancelled() => {
                         let _ = child.kill().await;
                         let _ = child.wait().await;
                         stderr_task.abort();
                         return Err(CoreError::Cancelled);
                     }
-                    line = lines.next_line() => line?,
-                };
-                let Some(line) = next_line else {
-                    break;
-                };
-                if !line.trim().is_empty() {
-                    let percent = parse_adb_pull_percent(&line);
-                    on_tick(TransferProgressTick {
-                        item: line.trim().to_string(),
-                        percent,
-                    });
-                    stdout_accum.push_str(&line);
-                    stdout_accum.push('\n');
+                    _ = ticker.tick() => {
+                        let local_probe = local_dir.to_path_buf();
+                        let remote_prefix = remote_dir.as_str().to_string();
+                        if let Ok((bytes, files, latest_rel)) = tokio::task::spawn_blocking(move || {
+                            measure_local_dir_written(&local_probe)
+                        }).await {
+                            if bytes != last_disk_bytes || files != last_disk_files {
+                                last_disk_bytes = bytes;
+                                last_disk_files = files;
+                                if let Some(rel) = latest_rel {
+                                    last_item = format!("{remote_prefix}/{rel}");
+                                }
+                                on_tick(TransferProgressTick {
+                                    item: last_item.clone(),
+                                    percent: last_percent,
+                                    bytes_transferred: Some(bytes),
+                                    files_transferred: Some(files),
+                                });
+                            }
+                        }
+                        continue;
+                    }
+                    n = out.read(&mut read_buf) => n?,
                 }
+            } else {
+                0
+            };
+
+            if read_res == 0 {
+                stdout_eof = true;
+            } else {
+                for &b in &read_buf[..read_res] {
+                    if b == b'\n' || b == b'\r' {
+                        if !line_buf.is_empty() {
+                            let line = String::from_utf8_lossy(&line_buf).trim().to_string();
+                            line_buf.clear();
+                            if !line.is_empty() {
+                                let percent = parse_adb_pull_percent(&line);
+                                if percent.is_some() {
+                                    last_percent = percent;
+                                }
+                                let item = strip_adb_percent_prefix(&line);
+                                last_item = item.clone();
+                                on_tick(TransferProgressTick {
+                                    item,
+                                    percent,
+                                    bytes_transferred: if last_disk_bytes > 0 {
+                                        Some(last_disk_bytes)
+                                    } else {
+                                        None
+                                    },
+                                    files_transferred: if last_disk_files > 0 {
+                                        Some(last_disk_files)
+                                    } else {
+                                        None
+                                    },
+                                });
+                                stdout_accum.push_str(&line);
+                                stdout_accum.push('\n');
+                            }
+                        }
+                    } else {
+                        line_buf.push(b);
+                    }
+                }
+            }
+        }
+        if !line_buf.is_empty() {
+            let line = String::from_utf8_lossy(&line_buf).trim().to_string();
+            if !line.is_empty() {
+                stdout_accum.push_str(&line);
+                stdout_accum.push('\n');
             }
         }
 
@@ -1060,4 +1198,65 @@ fn parse_adb_pull_percent(line: &str) -> Option<u8> {
     let start = line.find('[')?;
     let end = line[start + 1..].find('%')?;
     line[start + 1..start + 1 + end].trim().parse::<u8>().ok()
+}
+
+fn strip_adb_percent_prefix(line: &str) -> String {
+    if let Some(close) = line.find(']') {
+        let rest = line[close + 1..].trim();
+        if !rest.is_empty() {
+            return rest.to_string();
+        }
+    }
+    line.to_string()
+}
+
+/// Measures bytes and regular files written so far beneath `root`, plus the most recently
+/// modified relative path, bounded by a small wall-clock budget so progress polling stays cheap.
+fn measure_local_dir_written(root: &Path) -> (u64, u64, Option<String>) {
+    if !root.exists() {
+        return (0, 0, None);
+    }
+    if root.is_file() {
+        let bytes = std::fs::metadata(root).map(|m| m.len()).unwrap_or(0);
+        let name = root.file_name().map(|n| n.to_string_lossy().to_string());
+        return (bytes, 1, name);
+    }
+
+    let deadline = std::time::Instant::now() + Duration::from_millis(80);
+    let mut stack = vec![root.to_path_buf()];
+    let mut total_bytes = 0u64;
+    let mut total_files = 0u64;
+    let mut newest_mtime = SystemTime::UNIX_EPOCH;
+    let mut newest_rel: Option<String> = None;
+
+    while let Some(dir) = stack.pop() {
+        if std::time::Instant::now() >= deadline {
+            break;
+        }
+        let Ok(read) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in read.flatten() {
+            let Ok(meta) = entry.metadata() else {
+                continue;
+            };
+            let path = entry.path();
+            if meta.is_dir() {
+                stack.push(path);
+            } else if meta.is_file() {
+                total_files += 1;
+                total_bytes = total_bytes.saturating_add(meta.len());
+                if let Ok(mtime) = meta.modified() {
+                    if mtime >= newest_mtime {
+                        newest_mtime = mtime;
+                        if let Ok(rel) = path.strip_prefix(root) {
+                            newest_rel = Some(rel.to_string_lossy().to_string());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    (total_bytes, total_files, newest_rel)
 }

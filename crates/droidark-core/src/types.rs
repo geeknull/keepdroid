@@ -461,6 +461,9 @@ pub struct RemoteDirEntry {
     pub permissions: Option<String>,
     /// Target path when `kind` is [`RemoteEntryKind::Symlink`].
     pub symlink_target: Option<String>,
+    /// Whether the active ADB shell user can read/traverse this directory (`None` for non-directories or unchecked).
+    #[serde(default)]
+    pub accessible: Option<bool>,
 }
 
 /// Metadata for a regular file discovered on the Android device.

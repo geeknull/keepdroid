@@ -5,6 +5,8 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import type {
   AdbStatus,
   BackupRequest,
+  BatchDownloadItem,
+  BatchTransferSummary,
   CoreEvent,
   DeviceInfo,
   DownloadChannel,
@@ -105,6 +107,19 @@ export const api = {
     await invoke("files_download", { serial, remote, localDest, isDir });
   },
 
+  filesDownloadBatch: (
+    serial: string,
+    items: BatchDownloadItem[],
+    localDestDir: string,
+    locale: Locale,
+  ): Promise<BatchTransferSummary> =>
+    invoke<BatchTransferSummary>("files_download_batch", {
+      serial,
+      items,
+      localDestDir,
+      locale,
+    }),
+
   filesUpload: async (
     serial: string,
     localSrc: string,
@@ -112,6 +127,19 @@ export const api = {
   ): Promise<void> => {
     await invoke("files_upload", { serial, localSrc, remoteDest });
   },
+
+  filesUploadBatch: (
+    serial: string,
+    localPaths: string[],
+    remoteDestDir: string,
+    locale: Locale,
+  ): Promise<BatchTransferSummary> =>
+    invoke<BatchTransferSummary>("files_upload_batch", {
+      serial,
+      localPaths,
+      remoteDestDir,
+      locale,
+    }),
 
   filesMkdir: async (serial: string, remoteDir: string): Promise<void> => {
     await invoke("files_mkdir", { serial, remoteDir });

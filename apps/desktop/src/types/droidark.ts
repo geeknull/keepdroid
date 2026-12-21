@@ -323,6 +323,20 @@ export interface VerifyRequest {
 
 export type RemoteEntryKind = "file" | "directory" | "symlink" | "other";
 
+export interface BatchDownloadItem {
+  remote_path: string;
+  name: string;
+  is_dir: boolean;
+  size_bytes: number;
+}
+
+export interface BatchTransferSummary {
+  completed_files: number;
+  total_files: number;
+  bytes_transferred: number;
+  warnings: string[];
+}
+
 export interface RemoteDirEntry {
   name: string;
   path: string;
@@ -331,6 +345,7 @@ export interface RemoteDirEntry {
   mtime_secs: number;
   permissions: string | null;
   symlink_target: string | null;
+  accessible?: boolean | null;
 }
 
 export type FilePreview =

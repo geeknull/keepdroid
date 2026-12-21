@@ -292,7 +292,20 @@ where
     // 1. Execute fast directory-level streams with automatic recursive per-child error isolation.
     for dir_action in &plan.fast_dir_pulls {
         cancel.check()?;
+        let base_files = completed_files.load(Ordering::Relaxed);
+        let base_bytes = completed_bytes.load(Ordering::Relaxed);
+        emit(CoreEvent::TransferProgress {
+            run_id: Some(run_id.clone()),
+            current_item: dir_action.remote_dir.to_string(),
+            completed_files: base_files,
+            total_files: planned_total_files,
+            completed_bytes: base_bytes,
+            total_bytes: planned_total_bytes,
+        });
+
         let run_id_clone = run_id.clone();
+        let dir_total_bytes = dir_action.total_bytes;
+        let dir_total_files = dir_action.file_count;
         let outcome = backend
             .pull_dir_stream(
                 &device.serial,
@@ -300,12 +313,28 @@ where
                 &dir_action.local_dir,
                 cancel,
                 &|tick| {
+                    let in_flight_bytes = tick
+                        .bytes_transferred
+                        .or_else(|| {
+                            tick.percent
+                                .map(|p| dir_total_bytes.saturating_mul(u64::from(p)) / 100)
+                        })
+                        .unwrap_or(0)
+                        .min(dir_total_bytes);
+                    let in_flight_files = tick
+                        .files_transferred
+                        .or_else(|| {
+                            tick.percent
+                                .map(|p| dir_total_files.saturating_mul(u64::from(p)) / 100)
+                        })
+                        .unwrap_or(0)
+                        .min(dir_total_files);
                     emit(CoreEvent::TransferProgress {
                         run_id: Some(run_id_clone.clone()),
                         current_item: tick.item,
-                        completed_files: completed_files.load(Ordering::Relaxed),
+                        completed_files: base_files.saturating_add(in_flight_files),
                         total_files: planned_total_files,
-                        completed_bytes: completed_bytes.load(Ordering::Relaxed),
+                        completed_bytes: base_bytes.saturating_add(in_flight_bytes),
                         total_bytes: planned_total_bytes,
                     });
                 },
@@ -369,14 +398,32 @@ where
             continue;
         }
 
-        let outcome = backend
-            .pull_file(
-                &device.serial,
-                &action.remote.path,
-                &action.local_path,
-                cancel,
-            )
-            .await?;
+        let base_f = completed_files.load(Ordering::Relaxed);
+        let base_b = completed_bytes.load(Ordering::Relaxed);
+        emit(CoreEvent::TransferProgress {
+            run_id: Some(run_id.clone()),
+            current_item: action.remote.path.to_string(),
+            completed_files: base_f,
+            total_files: planned_total_files,
+            completed_bytes: base_b,
+            total_bytes: planned_total_bytes,
+        });
+
+        let outcome = pull_file_with_live_progress(
+            backend,
+            &device.serial,
+            &action.remote.path,
+            &action.local_path,
+            action.remote.size_bytes,
+            run_id,
+            base_f,
+            base_b,
+            planned_total_files,
+            planned_total_bytes,
+            cancel,
+            emit,
+        )
+        .await?;
         if outcome.succeeded {
             let done_f = completed_files.fetch_add(1, Ordering::Relaxed) + 1;
             let done_b = completed_bytes.fetch_add(action.remote.size_bytes, Ordering::Relaxed)
@@ -573,11 +620,16 @@ where
             }
         };
 
+        let already_skipped: BTreeSet<RemotePath> =
+            listing.skipped.iter().map(|s| s.path.clone()).collect();
         out.skipped.extend(listing.skipped);
         fs::create_dir_all(local_dir)?;
 
         for child in listing.entries {
             cancel.check()?;
+            if child.accessible == Some(false) && already_skipped.contains(&child.path) {
+                continue;
+            }
             let child_local = local_dir.join(&child.name);
             match child.kind {
                 RemoteEntryKind::File => {
@@ -667,6 +719,59 @@ fn count_local_files(dir: &Path) -> (u64, u64) {
         }
     }
     (files, bytes)
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn pull_file_with_live_progress<F>(
+    backend: &dyn DeviceBackend,
+    serial: &crate::types::DeviceSerial,
+    remote_path: &RemotePath,
+    local_path: &Path,
+    expected_bytes: u64,
+    run_id: &RunId,
+    base_files: u64,
+    base_bytes: u64,
+    total_files: u64,
+    total_bytes: u64,
+    cancel: &CancelToken,
+    emit: &F,
+) -> CoreResult<crate::adb::backend::PullOutcome>
+where
+    F: Fn(CoreEvent) + Send + Sync,
+{
+    if expected_bytes < 1_048_576 {
+        return backend
+            .pull_file(serial, remote_path, local_path, cancel)
+            .await;
+    }
+
+    let pull_fut = backend.pull_file(serial, remote_path, local_path, cancel);
+    tokio::pin!(pull_fut);
+
+    let mut ticker = tokio::time::interval(std::time::Duration::from_millis(350));
+    ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    ticker.tick().await;
+    let mut last_seen = 0u64;
+
+    loop {
+        tokio::select! {
+            res = &mut pull_fut => return res,
+            _ = ticker.tick() => {
+                let current_len = fs::metadata(local_path).map(|m| m.len()).unwrap_or(0).min(expected_bytes);
+                if current_len > last_seen {
+                    last_seen = current_len;
+                    emit(CoreEvent::TransferProgress {
+                        run_id: Some(run_id.clone()),
+                        current_item: remote_path.to_string(),
+                        completed_files: base_files,
+                        total_files,
+                        completed_bytes: base_bytes.saturating_add(current_len),
+                        total_bytes,
+                    });
+                }
+            }
+        }
+    }
 }
 
 fn sanitize_slug(raw: &str) -> String {

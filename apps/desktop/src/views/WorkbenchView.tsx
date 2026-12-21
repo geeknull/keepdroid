@@ -6,9 +6,11 @@ import {
   ArrowRight,
   ArrowUp,
   CheckCircle2,
+  Cpu,
   Eye,
   File as FileIcon,
   Folder,
+  FolderLock,
   FolderOpen,
   FolderPlus,
   HardDrive,
@@ -19,13 +21,17 @@ import {
   Search,
   SlidersHorizontal,
   Smartphone,
-  Square,
   Trash2,
   X,
 } from "lucide-react";
 
 import { ActionDialog, type ActionDialogConfig } from "../components/ActionDialog";
+import {
+  TransferActivityBar,
+  type ActivitySession,
+} from "../components/TransferActivityBar";
 import type { TranslationKeys } from "../i18n/translations";
+import { getAndroidDirectoryTip, isVirtualKernelPath } from "../lib/androidDirGuide";
 import { api, errorMessage } from "../lib/api";
 import { formatBytes, formatUnixSecs } from "../lib/format";
 import type {
@@ -129,6 +135,7 @@ export function WorkbenchView({
   const [deleteConfirmed, setDeleteConfirmed] = useState(false);
 
   const [busyMode, setBusyMode] = useState<"idle" | "transfer" | "backup">("idle");
+  const [activity, setActivity] = useState<ActivitySession | null>(null);
   const [notice, setNotice] = useState<{
     kind: "ok" | "error";
     text: string;
@@ -262,22 +269,65 @@ export function WorkbenchView({
 
   const handleCopyPhoneToMac = async (): Promise<void> => {
     if (!onlineSerial || !localPath || phoneChecked.length === 0) return;
+    const selected = phoneEntries.filter((e) => phoneChecked.includes(e.path));
+    if (selected.length === 0) return;
+
     setBusyMode("transfer");
     setNotice(null);
+    onClearEvents();
+    const startedAtMs = Date.now();
+    setActivity({
+      kind: "download",
+      title: `${t.actTitleDownload} (${selected.length} ${t.dockItemsCount})`,
+      targetPath: localPath,
+      status: "running",
+      startedAtMs,
+      finishedAtMs: null,
+      summaryText: null,
+      errorText: null,
+      runId: null,
+    });
+
     try {
-      const selected = phoneEntries.filter((e) => phoneChecked.includes(e.path));
-      for (const item of selected) {
-        const dest = joinPosix(localPath, item.name);
-        await api.filesDownload(onlineSerial, item.path, dest, item.kind === "directory");
-      }
+      const summary = await api.filesDownloadBatch(
+        onlineSerial,
+        selected.map((item) => ({
+          remote_path: item.path,
+          name: item.name,
+          is_dir: item.kind === "directory",
+          size_bytes: item.size_bytes,
+        })),
+        localPath,
+        locale,
+      );
       setPhoneChecked([]);
       await loadLocalDir(localPath);
-      setNotice({
-        kind: "ok",
-        text: `${t.dockCopyToMac}: ${selected.length} ${t.dockItemsCount}`,
+      setActivity({
+        kind: "download",
+        title: `${t.actTitleDownload} (${selected.length} ${t.dockItemsCount})`,
+        targetPath: localPath,
+        status: "succeeded",
+        startedAtMs,
+        finishedAtMs: Date.now(),
+        summaryText: `${t.actStatusDone} · ${summary.completed_files} ${t.actFilesUnit} (${formatBytes(summary.bytes_transferred)})`,
+        errorText: null,
+        runId: null,
       });
     } catch (err) {
-      setNotice({ kind: "error", text: errorMessage(err) });
+      const msg = errorMessage(err);
+      const isCancelled = msg.toLowerCase().includes("cancel");
+      await loadLocalDir(localPath);
+      setActivity({
+        kind: "download",
+        title: `${t.actTitleDownload} (${selected.length} ${t.dockItemsCount})`,
+        targetPath: localPath,
+        status: isCancelled ? "cancelled" : "failed",
+        startedAtMs,
+        finishedAtMs: Date.now(),
+        summaryText: null,
+        errorText: isCancelled ? t.actStatusCancelled : msg,
+        runId: null,
+      });
     } finally {
       setBusyMode("idle");
     }
@@ -285,22 +335,60 @@ export function WorkbenchView({
 
   const handleUploadMacToPhone = async (): Promise<void> => {
     if (!onlineSerial || localChecked.length === 0 || !isPhonePathWritable(phonePath)) return;
+    const selected = localEntries.filter((e) => localChecked.includes(e.path));
+    if (selected.length === 0) return;
+
     setBusyMode("transfer");
     setNotice(null);
+    onClearEvents();
+    const startedAtMs = Date.now();
+    setActivity({
+      kind: "upload",
+      title: `${t.actTitleUpload} (${selected.length} ${t.dockItemsCount})`,
+      targetPath: phonePath,
+      status: "running",
+      startedAtMs,
+      finishedAtMs: null,
+      summaryText: null,
+      errorText: null,
+      runId: null,
+    });
+
     try {
-      const selected = localEntries.filter((e) => localChecked.includes(e.path));
-      for (const item of selected) {
-        const dest = joinPosix(phonePath, item.name);
-        await api.filesUpload(onlineSerial, item.path, dest);
-      }
+      const summary = await api.filesUploadBatch(
+        onlineSerial,
+        selected.map((item) => item.path),
+        phonePath,
+        locale,
+      );
       setLocalChecked([]);
       await loadPhoneDir(phonePath);
-      setNotice({
-        kind: "ok",
-        text: `${t.dockUploadToPhone}: ${selected.length} ${t.dockItemsCount}`,
+      setActivity({
+        kind: "upload",
+        title: `${t.actTitleUpload} (${selected.length} ${t.dockItemsCount})`,
+        targetPath: phonePath,
+        status: "succeeded",
+        startedAtMs,
+        finishedAtMs: Date.now(),
+        summaryText: `${t.actStatusDone} · ${summary.completed_files} ${t.actFilesUnit} (${formatBytes(summary.bytes_transferred)})`,
+        errorText: null,
+        runId: null,
       });
     } catch (err) {
-      setNotice({ kind: "error", text: errorMessage(err) });
+      const msg = errorMessage(err);
+      const isCancelled = msg.toLowerCase().includes("cancel");
+      await loadPhoneDir(phonePath);
+      setActivity({
+        kind: "upload",
+        title: `${t.actTitleUpload} (${selected.length} ${t.dockItemsCount})`,
+        targetPath: phonePath,
+        status: isCancelled ? "cancelled" : "failed",
+        startedAtMs,
+        finishedAtMs: Date.now(),
+        summaryText: null,
+        errorText: isCancelled ? t.actStatusCancelled : msg,
+        runId: null,
+      });
     } finally {
       setBusyMode("idle");
     }
@@ -314,6 +402,25 @@ export function WorkbenchView({
     setBusyMode("backup");
     setNotice(null);
     onClearEvents();
+    const startedAtMs = Date.now();
+    const modeLabel =
+      modeChoice === "snapshot"
+        ? t.dockModeSnapshot
+        : modeChoice === "append"
+          ? t.dockModeAppend
+          : t.dockModeMirror;
+
+    setActivity({
+      kind: "backup",
+      title: `${t.actTitleBackup} · ${modeLabel}`,
+      targetPath: localPath,
+      status: "running",
+      startedAtMs,
+      finishedAtMs: null,
+      summaryText: null,
+      errorText: null,
+      runId: null,
+    });
 
     // Single source of truth: checked items on the left pane win immediately; otherwise back up
     // the active root view (`/storage` user storage or `/` full-root best-effort).
@@ -371,13 +478,40 @@ export function WorkbenchView({
       const verSummary = record.verification
         ? `${record.verification.matched_files}/${record.verification.remote_files} ${t.historyMatched}`
         : `${record.backup?.files_copied ?? 0} ${t.historyCopied}`;
-      setNotice({
-        kind: "ok",
-        text: `${record.run_id} · ${verSummary}`,
+      const finalStatus =
+        record.status === "cancelled"
+          ? "cancelled"
+          : record.status === "failed"
+            ? "failed"
+            : record.status === "completed_with_warnings"
+              ? "warnings"
+              : "succeeded";
+      setActivity({
+        kind: "backup",
+        title: `${t.actTitleBackup} · ${modeLabel}`,
+        targetPath: record.destination,
+        status: finalStatus,
+        startedAtMs,
+        finishedAtMs: Date.now(),
+        summaryText: `${verSummary} · ${record.run_id}`,
+        errorText: record.error_message,
         runId: record.run_id,
       });
     } catch (err) {
-      setNotice({ kind: "error", text: errorMessage(err) });
+      const msg = errorMessage(err);
+      const isCancelled = msg.toLowerCase().includes("cancel");
+      await loadLocalDir(localPath);
+      setActivity({
+        kind: "backup",
+        title: `${t.actTitleBackup} · ${modeLabel}`,
+        targetPath: localPath,
+        status: isCancelled ? "cancelled" : "failed",
+        startedAtMs,
+        finishedAtMs: Date.now(),
+        summaryText: null,
+        errorText: isCancelled ? t.actStatusCancelled : msg,
+        runId: null,
+      });
     } finally {
       setBusyMode("idle");
     }
@@ -518,19 +652,6 @@ export function WorkbenchView({
       ? ["/"]
       : ["/", ...localPath.split("/").filter((s) => s.length > 0)];
 
-  const latestProgress = [...events]
-    .reverse()
-    .find(
-      (e): e is Extract<CoreEvent, { kind: "transfer_progress" }> =>
-        e.kind === "transfer_progress",
-    );
-  const latestStage = [...events]
-    .reverse()
-    .find(
-      (e): e is Extract<CoreEvent, { kind: "stage_changed" }> =>
-        e.kind === "stage_changed",
-    );
-
   const canStartBackup =
     Boolean(onlineSerial) &&
     Boolean(localPath) &&
@@ -538,13 +659,21 @@ export function WorkbenchView({
     !(modeChoice === "mirror" && mirrorPolicy === "permanent_delete" && !deleteConfirmed);
 
   const backupButtonLabel =
-    busyMode === "transfer"
-      ? t.dockTransferring
-      : phoneChecked.length > 0
-        ? `${t.dockBackupSelectedPrefix} ${phoneChecked.length} ${t.dockItemsCount}`
-        : isRootBrowseMode
-          ? t.dockBackupFullRoot
-          : t.dockBackupAllStorage;
+    busyMode === "backup"
+      ? t.dockBackingUp
+      : busyMode === "transfer"
+        ? t.dockTransferring
+        : phoneChecked.length > 0
+          ? `${t.dockBackupSelectedPrefix} ${phoneChecked.length} ${t.dockItemsCount}`
+          : isRootBrowseMode
+            ? t.dockBackupFullRoot
+            : t.dockBackupAllStorage;
+
+  const selectablePhoneEntries = phoneEntries.filter(
+    (entry) =>
+      !(entry.kind === "directory" && entry.accessible === false) &&
+      !isVirtualKernelPath(entry.path),
+  );
 
   const summaryScopeText =
     phoneChecked.length > 0
@@ -848,6 +977,31 @@ export function WorkbenchView({
             </div>
           )}
 
+          {/* Root Access Color Legend */}
+          {isRootBrowseMode && onlineSerial && (
+            <div
+              className="flex shrink-0 items-center gap-4 border-b px-3.5 py-1 text-xs"
+              style={{
+                backgroundColor: "var(--bg-window)",
+                borderColor: "var(--border-hairline)",
+                color: "var(--text-muted)",
+              }}
+            >
+              <span className="flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-sky-500" />
+                {t.phoneLegendReadable}
+              </span>
+              <span className="flex items-center gap-1.5 text-amber-600 dark:text-amber-400">
+                <span className="h-2 w-2 rounded-full bg-amber-500" />
+                {t.phoneLegendLocked}
+              </span>
+              <span className="flex items-center gap-1.5 text-violet-500 dark:text-violet-300">
+                <span className="h-2 w-2 rounded-full bg-violet-400" />
+                {t.phoneLegendKernel}
+              </span>
+            </div>
+          )}
+
           {/* Phone File List */}
           <div className="min-h-0 flex-1 overflow-y-auto">
             {!onlineSerial ? (
@@ -879,38 +1033,55 @@ export function WorkbenchView({
                       <input
                         type="checkbox"
                         checked={
-                          phoneEntries.length > 0 &&
-                          phoneChecked.length === phoneEntries.length
+                          selectablePhoneEntries.length > 0 &&
+                          phoneChecked.length === selectablePhoneEntries.length
                         }
                         onChange={(e) => {
                           setPhoneChecked(
-                            e.target.checked ? phoneEntries.map((item) => item.path) : [],
+                            e.target.checked
+                              ? selectablePhoneEntries.map((item) => item.path)
+                              : [],
                           );
                         }}
                         className="h-4 w-4 accent-[var(--accent)]"
                       />
                     </th>
                     <th className="px-2 py-2 font-medium">{t.colName}</th>
-                    <th className="w-28 whitespace-nowrap px-2 py-2 text-right font-medium">
+                    <th className="w-20 whitespace-nowrap px-2 py-2 text-right font-medium">
                       {t.colSize}
                     </th>
-                    <th className="w-44 whitespace-nowrap px-2 py-2 font-medium">
+                    <th className="w-36 whitespace-nowrap px-2 py-2 font-medium">
                       {t.colModified}
                     </th>
-                    <th className="w-24 py-2 pr-2" />
+                    <th className="w-20 py-2 pr-2" />
                   </tr>
                 </thead>
                 <tbody>
                   {phoneEntries.map((entry) => {
                     const checked = phoneChecked.includes(entry.path);
                     const folderMeta = folderScanLookup.get(entry.path);
+                    const dirTip = getAndroidDirectoryTip(entry.path, entry.name, locale);
+                    const isKernel = isVirtualKernelPath(entry.path);
+                    const isLocked =
+                      !isKernel && entry.kind === "directory" && entry.accessible === false;
+                    const selectable = !isLocked && !isKernel;
+
                     return (
                       <tr
                         key={entry.path}
                         onClick={() => {
-                          togglePhoneCheck(entry.path);
+                          if (selectable) {
+                            togglePhoneCheck(entry.path);
+                          }
                         }}
                         onDoubleClick={() => {
+                          if (isLocked) {
+                            setNotice({
+                              kind: "error",
+                              text: `${t.phoneLockedNotice} ${entry.path}`,
+                            });
+                            return;
+                          }
                           if (entry.kind === "directory") {
                             void loadPhoneDir(entry.path);
                           } else if (entry.kind === "file") {
@@ -918,7 +1089,13 @@ export function WorkbenchView({
                           }
                         }}
                         className={`group cursor-default border-b ${
-                          checked ? "bg-[var(--accent-soft)]" : "hover:bg-[var(--bg-hover)]"
+                          checked
+                            ? "bg-[var(--accent-soft)]"
+                            : isLocked
+                              ? "bg-amber-500/[0.04] hover:bg-amber-500/[0.08]"
+                              : isKernel
+                                ? "bg-violet-500/[0.03] hover:bg-violet-500/[0.07]"
+                                : "hover:bg-[var(--bg-hover)]"
                         }`}
                         style={{ borderColor: "var(--border-hairline)" }}
                       >
@@ -930,36 +1107,74 @@ export function WorkbenchView({
                         >
                           <input
                             type="checkbox"
+                            disabled={!selectable}
                             checked={checked}
                             onChange={() => {
-                              togglePhoneCheck(entry.path);
+                              if (selectable) {
+                                togglePhoneCheck(entry.path);
+                              }
                             }}
-                            className="h-4 w-4 accent-[var(--accent)]"
+                            title={
+                              isLocked
+                                ? t.phoneBadgeLocked
+                                : isKernel
+                                  ? t.phoneBadgeKernel
+                                  : undefined
+                            }
+                            className="h-4 w-4 accent-[var(--accent)] disabled:opacity-25"
                           />
                         </td>
-                        <td className="max-w-0 truncate px-2 py-2">
-                          <div className="flex items-center gap-2">
-                            {entry.kind === "directory" && (
+                        <td
+                          className="max-w-0 truncate px-2 py-2"
+                          title={dirTip?.detail ?? entry.path}
+                        >
+                          <div className="flex items-center gap-1.5">
+                            {isLocked ? (
+                              <FolderLock className="h-4 w-4 shrink-0 text-amber-500" />
+                            ) : isKernel ? (
+                              <Cpu className="h-4 w-4 shrink-0 text-violet-400" />
+                            ) : entry.kind === "directory" ? (
                               <Folder className="h-4 w-4 shrink-0 text-sky-500" />
-                            )}
-                            {entry.kind === "file" && (
+                            ) : entry.kind === "symlink" ? (
+                              <Link2 className="h-4 w-4 shrink-0 text-indigo-400" />
+                            ) : (
                               <FileIcon
                                 className="h-4 w-4 shrink-0"
                                 style={{ color: "var(--text-muted)" }}
                               />
                             )}
-                            {entry.kind === "symlink" && (
-                              <Link2
-                                className="h-4 w-4 shrink-0"
-                                style={{ color: "var(--text-muted)" }}
-                              />
-                            )}
-                            <span className="truncate">
+                            <span
+                              className={`shrink-0 truncate font-medium ${
+                                isLocked
+                                  ? "text-amber-600 dark:text-amber-400"
+                                  : isKernel
+                                    ? "text-violet-600 dark:text-violet-300"
+                                    : ""
+                              }`}
+                            >
                               {phoneSearchActive ? entry.path : entry.name}
                             </span>
-                            {entry.symlink_target && (
+                            {isLocked && (
+                              <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-xs font-medium text-amber-600 dark:text-amber-400">
+                                {t.phoneBadgeLocked}
+                              </span>
+                            )}
+                            {isKernel && (
+                              <span className="shrink-0 rounded bg-violet-500/15 px-1.5 py-0.5 text-xs font-medium text-violet-600 dark:text-violet-300">
+                                {t.phoneBadgeKernel}
+                              </span>
+                            )}
+                            {dirTip && (
                               <span
-                                className="truncate font-mono text-xs"
+                                className="min-w-0 truncate text-xs"
+                                style={{ color: "var(--text-muted)" }}
+                              >
+                                · {dirTip.short}
+                              </span>
+                            )}
+                            {!dirTip && entry.symlink_target && (
+                              <span
+                                className="min-w-0 truncate font-mono text-xs"
                                 style={{ color: "var(--text-muted)" }}
                               >
                                 → {entry.symlink_target}
@@ -1671,32 +1886,50 @@ export function WorkbenchView({
         </div>
       )}
 
+      {/* Controllable & Observable Live Transfer / Backup Activity Panel */}
+      {activity && (
+        <TransferActivityBar
+          session={activity}
+          events={events}
+          onCancel={() => {
+            void api.cancelActiveOperation();
+          }}
+          onDismiss={() => {
+            setActivity(null);
+          }}
+          onOpenReport={onOpenHistoryRun}
+          t={t}
+        />
+      )}
+
       {/* Plain-Language Live Action Summary Strip */}
-      <div
-        className="flex shrink-0 items-center justify-between gap-4 border-t px-4 py-1.5 text-xs"
-        style={{
-          backgroundColor: "var(--bg-surface)",
-          borderColor: "var(--border-hairline)",
-          color: "var(--text-secondary)",
-        }}
-      >
-        <div className="truncate">
-          <span className="font-medium" style={{ color: "var(--text-primary)" }}>
-            {summaryScopeText}
-          </span>
-          <span className="mx-1.5" style={{ color: "var(--text-muted)" }}>
-            →
-          </span>
-          <span style={{ color: "var(--text-muted)" }}>{t.summaryTargetPrefix} </span>
-          <span className="font-mono" style={{ color: "var(--text-primary)" }}>
-            {targetDisplayPath}
-          </span>
-          <span className="mx-1.5" style={{ color: "var(--text-muted)" }}>
-            ·
-          </span>
-          <span>{summaryModeText}</span>
+      {!activity && (
+        <div
+          className="flex shrink-0 items-center justify-between gap-4 border-t px-4 py-1.5 text-xs"
+          style={{
+            backgroundColor: "var(--bg-surface)",
+            borderColor: "var(--border-hairline)",
+            color: "var(--text-secondary)",
+          }}
+        >
+          <div className="truncate">
+            <span className="font-medium" style={{ color: "var(--text-primary)" }}>
+              {summaryScopeText}
+            </span>
+            <span className="mx-1.5" style={{ color: "var(--text-muted)" }}>
+              →
+            </span>
+            <span style={{ color: "var(--text-muted)" }}>{t.summaryTargetPrefix} </span>
+            <span className="font-mono" style={{ color: "var(--text-primary)" }}>
+              {targetDisplayPath}
+            </span>
+            <span className="mx-1.5" style={{ color: "var(--text-muted)" }}>
+              ·
+            </span>
+            <span>{summaryModeText}</span>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Unified Bottom Action Dock */}
       <footer
@@ -1750,113 +1983,76 @@ export function WorkbenchView({
           </button>
         </div>
 
-        {busyMode === "backup" ? (
-          <div className="flex min-w-0 flex-1 items-center justify-end gap-3">
-            <div className="flex min-w-0 max-w-md flex-1 flex-col gap-1.5">
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="truncate">{latestStage?.message ?? t.dockBackingUp}</span>
-                {latestProgress && (
-                  <span className="shrink-0 tabular-nums" style={{ color: "var(--text-muted)" }}>
-                    {latestProgress.completed_files}/{latestProgress.total_files} ·{" "}
-                    {formatBytes(latestProgress.completed_bytes)}
-                  </span>
-                )}
-              </div>
-              <div
-                className="h-1.5 w-full overflow-hidden rounded-full"
-                style={{ backgroundColor: "var(--bg-subtle)" }}
+        <div className="flex items-center gap-2.5">
+          <div
+            className="flex items-center rounded-md p-0.5 text-[13px]"
+            style={{ backgroundColor: "var(--bg-subtle)" }}
+          >
+            {(
+              [
+                {
+                  id: "snapshot" as const,
+                  label: t.dockModeSnapshot,
+                  tip: t.summaryModeSnapshot,
+                },
+                {
+                  id: "append" as const,
+                  label: t.dockModeAppend,
+                  tip: t.summaryModeAppend,
+                },
+                {
+                  id: "mirror" as const,
+                  label: t.dockModeMirror,
+                  tip: t.summaryModeMirrorQuarantine,
+                },
+              ]
+            ).map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                disabled={busyMode !== "idle"}
+                title={m.tip}
+                onClick={() => {
+                  setModeChoice(m.id);
+                }}
+                className={`rounded px-3 py-1 font-medium disabled:opacity-40 ${
+                  modeChoice === m.id
+                    ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
+                    : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                }`}
               >
-                <div
-                  className="h-full transition-all"
-                  style={{
-                    width:
-                      latestProgress && latestProgress.total_bytes > 0
-                        ? `${Math.min(100, Math.round((latestProgress.completed_bytes / latestProgress.total_bytes) * 100))}%`
-                        : "35%",
-                    backgroundColor: "var(--accent)",
-                  }}
-                />
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => api.cancelActiveOperation()}
-              className="flex items-center gap-1.5 rounded-md bg-red-600 px-3.5 py-1.5 text-sm font-medium text-white hover:bg-red-700"
-            >
-              <Square className="h-3.5 w-3.5" />
-              {t.dockCancel}
-            </button>
+                {m.label}
+              </button>
+            ))}
           </div>
-        ) : (
-          <div className="flex items-center gap-2.5">
-            <div
-              className="flex items-center rounded-md p-0.5 text-[13px]"
-              style={{ backgroundColor: "var(--bg-subtle)" }}
-            >
-              {(
-                [
-                  {
-                    id: "snapshot" as const,
-                    label: t.dockModeSnapshot,
-                    tip: t.summaryModeSnapshot,
-                  },
-                  {
-                    id: "append" as const,
-                    label: t.dockModeAppend,
-                    tip: t.summaryModeAppend,
-                  },
-                  {
-                    id: "mirror" as const,
-                    label: t.dockModeMirror,
-                    tip: t.summaryModeMirrorQuarantine,
-                  },
-                ]
-              ).map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  title={m.tip}
-                  onClick={() => {
-                    setModeChoice(m.id);
-                  }}
-                  className={`rounded px-3 py-1 font-medium ${
-                    modeChoice === m.id
-                      ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
-                      : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                  }`}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                setOptionsOpen((v) => !v);
-              }}
-              className={`flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium ${
-                optionsOpen
-                  ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]"
-                  : "border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)]"
-              }`}
-            >
-              <SlidersHorizontal className="h-4 w-4" />
-              <span>{t.dockOptions}</span>
-            </button>
+          <button
+            type="button"
+            disabled={busyMode !== "idle"}
+            onClick={() => {
+              setOptionsOpen((v) => !v);
+            }}
+            className={`flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium disabled:opacity-40 ${
+              optionsOpen
+                ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]"
+                : "border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)]"
+            }`}
+          >
+            <SlidersHorizontal className="h-4 w-4" />
+            <span>{t.dockOptions}</span>
+          </button>
 
-            <button
-              type="button"
-              disabled={!canStartBackup}
-              onClick={handleStartBackup}
-              className="flex items-center gap-1.5 rounded-md px-4 py-1.5 text-sm font-medium text-white hover:opacity-90 disabled:opacity-40"
-              style={{ backgroundColor: "var(--accent)" }}
-            >
-              <span>{backupButtonLabel}</span>
-              <ArrowRight className="h-4 w-4" />
-            </button>
-          </div>
-        )}
+          <button
+            type="button"
+            disabled={!canStartBackup}
+            onClick={handleStartBackup}
+            className="flex items-center gap-1.5 rounded-md px-4 py-1.5 text-sm font-medium text-white hover:opacity-90 disabled:opacity-40"
+            style={{ backgroundColor: "var(--accent)" }}
+          >
+            <span>{backupButtonLabel}</span>
+            <ArrowRight className="h-4 w-4" />
+          </button>
+        </div>
       </footer>
 
       <ActionDialog
