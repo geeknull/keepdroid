@@ -17,6 +17,17 @@ cd apps/desktop
 pnpm install
 ```
 
+### Local macOS code signing
+
+Unsigned (ad-hoc) macOS builds change their binary hash on every rebuild, which causes macOS to re-prompt for Desktop/Documents folder permissions after each recompile. To keep folder permissions persistent across local rebuilds, sign local builds with an Apple Development or Developer ID Application certificate from your Keychain via Tauri's standard `APPLE_SIGNING_IDENTITY` environment variable (never commit personal signing identities to Git):
+
+```sh
+security find-identity -v -p codesigning
+cd apps/desktop
+APPLE_SIGNING_IDENTITY="Developer ID Application: <Your Name> (<Team ID>)" \
+  pnpm tauri build --bundles app
+```
+
 ## Architecture rules
 
 - Keep backup, scanning, mount deduplication, verification, and ADB protocol logic inside `crates/droidark-core`.
