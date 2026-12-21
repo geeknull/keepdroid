@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import {
   AlertCircle,
+  ArrowLeft,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   Download,
   FolderInput,
   RefreshCw,
+  X,
 } from "lucide-react";
 
 import type { TranslationKeys } from "../i18n/translations";
@@ -25,6 +27,7 @@ interface SettingsViewProps {
   adbStatus: AdbStatus | null;
   onConfigSaved: (next: DroidArkConfig) => void;
   onAdbUpdated: () => Promise<void>;
+  onClose: () => void;
   t: TranslationKeys;
 }
 
@@ -35,6 +38,7 @@ export function SettingsView({
   adbStatus,
   onConfigSaved,
   onAdbUpdated,
+  onClose,
   t,
 }: SettingsViewProps) {
   const [adbPath, setAdbPath] = useState(config.adb_path ?? "");
@@ -73,6 +77,22 @@ export function SettingsView({
         setCandidateUrls([]);
       });
   }, [config.download_channel, config.locale]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (e.key !== "Escape") return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") {
+        (e.target as HTMLElement).blur();
+        return;
+      }
+      onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [onClose]);
 
   const persistPatch = async (
     patch: Partial<DroidArkConfig>,
@@ -179,13 +199,42 @@ export function SettingsView({
           borderColor: "var(--border-hairline)",
         }}
       >
-        <span className="text-sm font-semibold">{t.settingsTitle}</span>
-        {savedFlash && (
-          <span className="flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400">
-            <CheckCircle2 className="h-3.5 w-3.5" />
-            {t.settingsAutoSaved}
-          </span>
-        )}
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={onClose}
+            title={t.settingsCloseHint}
+            className="flex items-center gap-1 rounded-md border px-2.5 py-1 text-[13px] font-medium hover:bg-[var(--bg-hover)]"
+            style={{
+              backgroundColor: "var(--bg-surface)",
+              borderColor: "var(--border-strong)",
+              color: "var(--text-primary)",
+            }}
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>{t.settingsBack}</span>
+          </button>
+          <span className="text-sm font-semibold">{t.settingsTitle}</span>
+        </div>
+
+        <div className="flex items-center gap-2.5">
+          {savedFlash && (
+            <span className="flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              {t.settingsAutoSaved}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            title={t.settingsCloseHint}
+            aria-label={t.settingsCloseHint}
+            className="rounded-md p-1.5 hover:bg-[var(--bg-hover)]"
+            style={{ color: "var(--text-muted)" }}
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
       </div>
 
       <div className="mx-auto max-w-2xl space-y-6 px-6 py-6">

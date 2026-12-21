@@ -51,6 +51,7 @@ function applyThemeClass(theme: ThemePreference): void {
 
 export default function App() {
   const [nav, setNav] = useState<NavTab>("workspace");
+  const [lastMainNav, setLastMainNav] = useState<"workspace" | "history">("workspace");
   const [config, setConfig] = useState<DroidArkConfig>(DEFAULT_CONFIG);
   const [adbStatus, setAdbStatus] = useState<AdbStatus | null>(null);
   const [devices, setDevices] = useState<DeviceInfo[]>([]);
@@ -294,6 +295,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
+                setLastMainNav("workspace");
                 setNav("workspace");
               }}
               className={`flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm font-medium ${
@@ -309,6 +311,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
+                setLastMainNav("history");
                 setNav("history");
                 void refreshHistory();
               }}
@@ -364,6 +367,7 @@ export default function App() {
               }}
               onOpenHistoryRun={(runId) => {
                 setSelectedRunId(runId);
+                setLastMainNav("history");
                 setNav("history");
                 void refreshHistory();
               }}
@@ -391,6 +395,9 @@ export default function App() {
                 setConfig(next);
               }}
               onAdbUpdated={refreshAdbAndDevices}
+              onClose={() => {
+                setNav(lastMainNav);
+              }}
               t={t}
             />
           )}

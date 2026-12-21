@@ -507,10 +507,7 @@ export function WorkbenchView({
           ? t.summaryModeMirrorDelete
           : t.summaryModeMirrorQuarantine;
 
-  const localFolderName =
-    localPath === "/"
-      ? "/"
-      : localPath.split("/").filter((s) => s.length > 0).pop() ?? localPath;
+  const targetDisplayPath = localPath || "/";
 
   return (
     <div className="relative flex h-full flex-col overflow-hidden">
@@ -1579,8 +1576,9 @@ export function WorkbenchView({
           <span className="mx-1.5" style={{ color: "var(--text-muted)" }}>
             →
           </span>
+          <span style={{ color: "var(--text-muted)" }}>{t.summaryTargetPrefix} </span>
           <span className="font-mono" style={{ color: "var(--text-primary)" }}>
-            {localFolderName}
+            {targetDisplayPath}
           </span>
           <span className="mx-1.5" style={{ color: "var(--text-muted)" }}>
             ·

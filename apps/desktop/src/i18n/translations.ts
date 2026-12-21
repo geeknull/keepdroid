@@ -84,6 +84,7 @@ const enUS = {
   summaryScopeAllStorage: "All phone storage (incl. Android/data)",
   summaryScopeFullRoot: "Full root (/) best-effort",
   summaryScopeSelectedPrefix: "Checked items",
+  summaryTargetPrefix: "Mac folder",
   summaryModeSnapshot: "Creates a new dated folder on Mac; previous archives stay untouched.",
   summaryModeAppend: "Copies only new or changed files into the open Mac folder; never deletes Mac files.",
   summaryModeMirrorQuarantine:
@@ -146,6 +147,8 @@ const enUS = {
   historyMirrorActions: "Mirror Actions",
 
   settingsTitle: "Settings",
+  settingsBack: "Back",
+  settingsCloseHint: "Exit Settings (Esc)",
   settingsAutoSaved: "Saved",
   settingsAppearance: "General",
   settingsLanguage: "Language",
@@ -257,6 +260,7 @@ const zhCN: TranslationKeys = {
   summaryScopeAllStorage: "手机全部用户存储（含 Android/data）",
   summaryScopeFullRoot: "根目录 / 尽最大努力全盘",
   summaryScopeSelectedPrefix: "左侧已勾选的",
+  summaryTargetPrefix: "右侧当前目录",
   summaryModeSnapshot: "在右侧新建独立日期文件夹，不改动旧备份。",
   summaryModeAppend: "直接写入右侧文件夹，只复制新增或变更文件，绝不删除电脑已有文件。",
   summaryModeMirrorQuarantine:
@@ -319,6 +323,8 @@ const zhCN: TranslationKeys = {
   historyMirrorActions: "镜像处理",
 
   settingsTitle: "设置",
+  settingsBack: "返回",
+  settingsCloseHint: "退出设置 (Esc)",
   settingsAutoSaved: "已保存",
   settingsAppearance: "通用",
   settingsLanguage: "语言",
