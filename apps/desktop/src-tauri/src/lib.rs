@@ -133,10 +133,14 @@ fn save_config(config: DroidArkConfig) -> Result<DroidArkConfig, String> {
 }
 
 #[tauri::command]
-fn get_adb_status() -> Result<AdbStatus, String> {
-    let store = open_store()?;
-    let config = store.load().map_err(|e| e.to_string())?;
-    Ok(inspect_adb_status(&store, &config))
+async fn get_adb_status() -> Result<AdbStatus, String> {
+    tokio::task::spawn_blocking(|| {
+        let store = open_store()?;
+        let config = store.load().map_err(|e| e.to_string())?;
+        Ok(inspect_adb_status(&store, &config))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -313,11 +317,15 @@ async fn run_verify_cmd(
 }
 
 #[tauri::command]
-fn list_history_cmd() -> Result<Vec<RunRecord>, String> {
-    let store = open_store()?;
-    HistoryStore::from_config_store(&store)
-        .list_runs()
-        .map_err(|e| e.to_string())
+async fn list_history_cmd() -> Result<Vec<RunRecord>, String> {
+    tokio::task::spawn_blocking(|| {
+        let store = open_store()?;
+        HistoryStore::from_config_store(&store)
+            .list_runs()
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -503,83 +511,97 @@ async fn files_preview(
 }
 
 #[tauri::command]
-fn local_quick_paths() -> Result<LocalQuickPaths, String> {
-    let store = open_store()?;
-    let cfg = store.load().unwrap_or_default();
-    let home = dirs::home_dir().map(|p| p.to_string_lossy().to_string());
-    let desktop = dirs::desktop_dir().map(|p| p.to_string_lossy().to_string());
-    let documents = dirs::document_dir().map(|p| p.to_string_lossy().to_string());
-    let downloads = dirs::download_dir().map(|p| p.to_string_lossy().to_string());
+async fn local_quick_paths() -> Result<LocalQuickPaths, String> {
+    tokio::task::spawn_blocking(|| {
+        let store = open_store()?;
+        let cfg = store.load().unwrap_or_default();
+        let home = dirs::home_dir().map(|p| p.to_string_lossy().to_string());
+        let desktop = dirs::desktop_dir().map(|p| p.to_string_lossy().to_string());
+        let documents = dirs::document_dir().map(|p| p.to_string_lossy().to_string());
+        let downloads = dirs::download_dir().map(|p| p.to_string_lossy().to_string());
 
-    let default_dir = cfg
-        .default_backup_dir
-        .filter(|p| p.is_dir())
-        .map(|p| p.to_string_lossy().to_string())
-        .or_else(|| documents.clone())
-        .or_else(|| desktop.clone())
-        .or_else(|| home.clone())
-        .unwrap_or_else(|| "/".to_string());
+        // Prefer configured backup dir or home directory (`~`) on startup so macOS TCC does not
+        // pop a Documents/Desktop permission prompt before the window finishes its first paint.
+        let default_dir = cfg
+            .default_backup_dir
+            .filter(|p| p.is_dir())
+            .map(|p| p.to_string_lossy().to_string())
+            .or_else(|| home.clone())
+            .or_else(|| documents.clone())
+            .or_else(|| desktop.clone())
+            .unwrap_or_else(|| "/".to_string());
 
-    Ok(LocalQuickPaths {
-        default_dir,
-        home,
-        desktop,
-        documents,
-        downloads,
+        Ok(LocalQuickPaths {
+            default_dir,
+            home,
+            desktop,
+            documents,
+            downloads,
+        })
     })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-fn local_list_dir(path: String) -> Result<Vec<LocalDirEntry>, String> {
-    let dir = PathBuf::from(&path);
-    if !dir.is_dir() {
-        return Err(format!("directory does not exist: {path}"));
-    }
-    let read = std::fs::read_dir(&dir).map_err(|e| e.to_string())?;
-    let mut entries = Vec::new();
-    for item in read {
-        let Ok(entry) = item else { continue };
-        let name = entry.file_name().to_string_lossy().to_string();
-        if name.starts_with('.') || droidark_core::planner::is_host_metadata_noise(&name) {
-            continue;
+async fn local_list_dir(path: String) -> Result<Vec<LocalDirEntry>, String> {
+    tokio::task::spawn_blocking(move || {
+        let dir = PathBuf::from(&path);
+        if !dir.is_dir() {
+            return Err(format!("directory does not exist: {path}"));
         }
-        let Ok(meta) = entry.metadata() else { continue };
-        let is_dir = meta.is_dir();
-        let full_path = entry.path();
-        let is_archive = is_dir
-            && (full_path.join(droidark_core::META_DIR_NAME).is_dir()
-                || full_path.join("storage").join("emulated").is_dir());
-        let mtime_secs = meta
-            .modified()
-            .ok()
-            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-            .map(|d| d.as_secs() as i64)
-            .unwrap_or(0);
-        entries.push(LocalDirEntry {
-            name,
-            path: full_path.to_string_lossy().to_string(),
-            is_dir,
-            size_bytes: if is_dir { 0 } else { meta.len() },
-            mtime_secs,
-            is_archive,
+        let read = std::fs::read_dir(&dir).map_err(|e| e.to_string())?;
+        let mut entries = Vec::new();
+        for item in read {
+            let Ok(entry) = item else { continue };
+            let name = entry.file_name().to_string_lossy().to_string();
+            if name.starts_with('.') || droidark_core::planner::is_host_metadata_noise(&name) {
+                continue;
+            }
+            let Ok(meta) = entry.metadata() else { continue };
+            let is_dir = meta.is_dir();
+            let full_path = entry.path();
+            let is_archive = is_dir
+                && (full_path.join(droidark_core::META_DIR_NAME).is_dir()
+                    || full_path.join("storage").join("emulated").is_dir());
+            let mtime_secs = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0);
+            entries.push(LocalDirEntry {
+                name,
+                path: full_path.to_string_lossy().to_string(),
+                is_dir,
+                size_bytes: if is_dir { 0 } else { meta.len() },
+                mtime_secs,
+                is_archive,
+            });
+        }
+        entries.sort_by(|a, b| {
+            b.is_dir
+                .cmp(&a.is_dir)
+                .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
         });
-    }
-    entries.sort_by(|a, b| {
-        b.is_dir
-            .cmp(&a.is_dir)
-            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
-    });
-    Ok(entries)
+        Ok(entries)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-fn local_mkdir(path: String) -> Result<(), String> {
-    std::fs::create_dir_all(&path).map_err(|e| e.to_string())
+async fn local_mkdir(path: String) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || std::fs::create_dir_all(&path).map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-fn local_rename(from: String, to: String) -> Result<(), String> {
-    std::fs::rename(&from, &to).map_err(|e| e.to_string())
+async fn local_rename(from: String, to: String) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || std::fs::rename(&from, &to).map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
