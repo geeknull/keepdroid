@@ -251,11 +251,19 @@ pub async fn scan_device(
 
     let targets: Vec<(RemotePath, StorageRootKind, String)> = match scope {
         ScanScope::AllUserStorage => user_roots.clone(),
-        ScanScope::FullRoot => vec![(
-            RemotePath::root(),
-            StorageRootKind::RootFilesystem,
-            "/".to_string(),
-        )],
+        ScanScope::FullRoot => {
+            // On Android 11+, `/storage/emulated` is execute-only (`--x`) for `shell`, so `find /`
+            // receives Permission denied on `/storage/emulated` and never descends into
+            // `/storage/emulated/0`, even though `shell` can traverse `/storage/emulated/0`
+            // directly. Scan `/` plus every discovered user storage root and deduplicate cleanly.
+            let mut list = vec![(
+                RemotePath::root(),
+                StorageRootKind::RootFilesystem,
+                "/".to_string(),
+            )];
+            list.extend(user_roots.clone());
+            list
+        }
         ScanScope::CustomPaths { paths } => {
             if paths.is_empty() {
                 return Err(CoreError::InvalidArgument {
@@ -340,23 +348,36 @@ pub async fn scan_device(
         });
     }
 
-    // For FullRoot scans, also expose each discovered user storage volume as a StorageRoot entry
-    // alongside `/` so callers see both root coverage and individual volume breakdown.
+    // For FullRoot scans, ensure `/` reflects the full combined count and each user storage
+    // volume appears once with its accurate per-volume file/byte breakdown.
     if matches!(scope, ScanScope::FullRoot) {
+        let grand_files = combined.files.len() as u64;
+        let grand_bytes: u64 = combined.files.iter().map(|f| f.size_bytes).sum();
+        if let Some(root_entry) = root_summaries.iter_mut().find(|r| r.path.is_root()) {
+            root_entry.file_count = grand_files;
+            root_entry.total_bytes = grand_bytes;
+        }
         for (u_path, u_kind, u_label) in &user_roots {
             let (u_files, u_bytes) = combined
                 .files
                 .iter()
                 .filter(|f| f.path.starts_with_path(u_path))
                 .fold((0u64, 0u64), |(c, b), f| (c + 1, b + f.size_bytes));
-            root_summaries.push(StorageRoot {
-                path: u_path.clone(),
-                kind: *u_kind,
-                label: u_label.clone(),
-                file_count: u_files,
-                total_bytes: u_bytes,
-                readable: !combined.skipped.iter().any(|s| s.path == *u_path),
-            });
+            let readable = !combined.skipped.iter().any(|s| s.path == *u_path);
+            if let Some(existing) = root_summaries.iter_mut().find(|r| r.path == *u_path) {
+                existing.file_count = u_files;
+                existing.total_bytes = u_bytes;
+                existing.readable = readable;
+            } else {
+                root_summaries.push(StorageRoot {
+                    path: u_path.clone(),
+                    kind: *u_kind,
+                    label: u_label.clone(),
+                    file_count: u_files,
+                    total_bytes: u_bytes,
+                    readable,
+                });
+            }
         }
     }
 

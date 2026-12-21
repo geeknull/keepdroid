@@ -618,6 +618,16 @@ export function TransferActivityBar({
                 <ul className="divide-y divide-[var(--border-hairline)]">
                   {queue.map((item) => {
                     const isActive = item.item_id === activeQueueId;
+                    const groupTag =
+                      session.kind === "backup"
+                        ? item.item_id.startsWith("/storage/")
+                          ? item.label === "Android" || item.label.endsWith("/Android")
+                            ? t.actGroupAppData
+                            : t.actGroupUser
+                          : item.item_id.startsWith("/")
+                            ? t.actGroupSystem
+                            : null
+                        : null;
                     const itemPct =
                       item.status === "completed" ||
                       item.status === "completed_with_skips" ||
@@ -649,8 +659,8 @@ export function TransferActivityBar({
                       <li
                         key={item.item_id}
                         ref={isActive ? activeRowRef : null}
-                        className={`flex items-center justify-between gap-3 py-1.5 ${
-                          isActive ? "bg-[var(--accent-soft)]/50 px-1.5 rounded" : ""
+                        className={`flex items-center justify-between gap-3 rounded px-2 py-1.5 ${
+                          isActive ? "bg-[var(--accent-soft)]/50" : ""
                         }`}
                       >
                         <div className="flex min-w-0 items-center gap-2">
@@ -671,6 +681,17 @@ export function TransferActivityBar({
                             style={{ color: "var(--text-muted)" }}
                           />
                           <span className="shrink-0 font-medium">{item.label}</span>
+                          {groupTag && (
+                            <span
+                              className="shrink-0 rounded px-1.5 py-0.5 text-xs"
+                              style={{
+                                backgroundColor: "var(--bg-subtle)",
+                                color: "var(--text-muted)",
+                              }}
+                            >
+                              {groupTag}
+                            </span>
+                          )}
                           {item.current_file && item.status === "transferring" && (
                             <span
                               className="min-w-0 truncate font-mono"
