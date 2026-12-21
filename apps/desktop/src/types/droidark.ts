@@ -368,15 +368,33 @@ export type CoreEvent =
       files_discovered: number;
       bytes_discovered: number;
     }
-  | {
-      kind: "transfer_progress";
-      run_id: string | null;
-      current_item: string;
-      completed_files: number;
-      total_files: number;
-      completed_bytes: number;
-      total_bytes: number;
-    }
+    | {
+        kind: "transfer_progress";
+        run_id: string | null;
+        current_item: string;
+        completed_files: number;
+        total_files: number;
+        completed_bytes: number;
+        total_bytes: number;
+        scanning_active?: boolean;
+        skipped_unchanged_files?: number;
+        skipped_unchanged_bytes?: number;
+      }
+    | {
+        kind: "queue_item_updated";
+        run_id: string | null;
+        item_id: string;
+        label: string;
+        status: string;
+        completed_files: number;
+        total_files: number;
+        completed_bytes: number;
+        total_bytes: number;
+        skipped_unchanged_files?: number;
+        skipped_unchanged_bytes?: number;
+        error_skips?: number;
+        current_file?: string | null;
+      }
   | {
       kind: "item_skipped";
       run_id: string | null;

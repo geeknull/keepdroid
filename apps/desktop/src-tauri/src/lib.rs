@@ -1,6 +1,7 @@
 //! Thin Tauri v2 command host delegating all operations to `droidark-core`.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 
 use droidark_core::adb::backend::DeviceBackend;
@@ -557,178 +558,344 @@ async fn files_download_batch(
     };
 
     let result = async {
-        // Pre-scan any selected directories so the progress bar knows exact file & byte totals.
-        let has_dirs = items.iter().any(|i| i.is_dir);
-        if has_dirs {
+        for item in &items {
+            emit(CoreEvent::QueueItemUpdated {
+                run_id: None,
+                item_id: item.remote_path.clone(),
+                label: item.name.clone(),
+                status: "pending".to_string(),
+                completed_files: 0,
+                total_files: if item.is_dir { 0 } else { 1 },
+                completed_bytes: 0,
+                total_bytes: if item.is_dir { 0 } else { item.size_bytes },
+                skipped_unchanged_files: 0,
+                skipped_unchanged_bytes: 0,
+                error_skips: 0,
+                current_file: None,
+            });
+        }
+
+        let planned_files = AtomicU64::new(0);
+        let planned_bytes = AtomicU64::new(0);
+        let completed_files = AtomicU64::new(0);
+        let completed_bytes = AtomicU64::new(0);
+        let scanning_done = AtomicBool::new(false);
+
+        let emit_global = |current_item: String, in_flight_f: u64, in_flight_b: u64| {
+            let done_f = completed_files
+                .load(Ordering::Relaxed)
+                .saturating_add(in_flight_f);
+            let done_b = completed_bytes
+                .load(Ordering::Relaxed)
+                .saturating_add(in_flight_b);
+            let tot_f = planned_files.load(Ordering::Relaxed).max(done_f);
+            let tot_b = planned_bytes.load(Ordering::Relaxed).max(done_b);
+            emit(CoreEvent::TransferProgress {
+                run_id: None,
+                current_item,
+                completed_files: done_f,
+                total_files: tot_f,
+                completed_bytes: done_b,
+                total_bytes: tot_b,
+                scanning_active: !scanning_done.load(Ordering::SeqCst),
+                skipped_unchanged_files: 0,
+                skipped_unchanged_bytes: 0,
+            });
+        };
+
+        struct PlannedDownload {
+            remote: RemotePath,
+            dest: PathBuf,
+            label: String,
+            is_dir: bool,
+            item_files: u64,
+            item_bytes: u64,
+            expected_files: Vec<(RemotePath, PathBuf, u64)>,
+        }
+
+        let dest_root = PathBuf::from(&local_dest_dir);
+        let (tx, mut rx) = tokio::sync::mpsc::channel::<PlannedDownload>(4);
+
+        let producer = async {
+            let mut disc_f = 0u64;
+            let mut disc_b = 0u64;
+            for item in &items {
+                token.check()?;
+                let remote = RemotePath::parse(&item.remote_path)?;
+                let dest = dest_root.join(&item.name);
+
+                let (item_files, item_bytes, expected_files) = if item.is_dir {
+                    emit(CoreEvent::QueueItemUpdated {
+                        run_id: None,
+                        item_id: item.remote_path.clone(),
+                        label: item.name.clone(),
+                        status: "scanning".to_string(),
+                        completed_files: 0,
+                        total_files: 0,
+                        completed_bytes: 0,
+                        total_bytes: 0,
+                        skipped_unchanged_files: 0,
+                        skipped_unchanged_bytes: 0,
+                        error_skips: 0,
+                        current_file: None,
+                    });
+                    let base_df = disc_f;
+                    let base_db = disc_b;
+                    match backend
+                        .scan_tree_with_progress(
+                            &parsed_serial,
+                            &remote,
+                            &[],
+                            &token,
+                            &|f_c, b_c, latest| {
+                                emit(CoreEvent::ScanProgress {
+                                    current_path: latest,
+                                    files_discovered: base_df.saturating_add(f_c),
+                                    bytes_discovered: base_db.saturating_add(b_c),
+                                });
+                            },
+                        )
+                        .await
+                    {
+                        Ok(manifest) => {
+                            let f = (manifest.files.len() as u64).max(1);
+                            let b: u64 = manifest.files.iter().map(|e| e.size_bytes).sum();
+                            let expected = manifest
+                                .files
+                                .into_iter()
+                                .filter_map(|fe| {
+                                    let rel = fe
+                                        .path
+                                        .as_str()
+                                        .strip_prefix(remote.as_str())?
+                                        .trim_start_matches('/');
+                                    if rel.is_empty() {
+                                        None
+                                    } else {
+                                        let target = dest.join(rel);
+                                        Some((fe.path, target, fe.size_bytes))
+                                    }
+                                })
+                                .collect();
+                            (f, b, expected)
+                        }
+                        Err(droidark_core::CoreError::Cancelled) => {
+                            return Err(droidark_core::CoreError::Cancelled);
+                        }
+                        Err(_) => (1, 0, Vec::new()),
+                    }
+                } else {
+                    (1, item.size_bytes, Vec::new())
+                };
+
+                disc_f = disc_f.saturating_add(item_files);
+                disc_b = disc_b.saturating_add(item_bytes);
+                planned_files.fetch_add(item_files, Ordering::Relaxed);
+                planned_bytes.fetch_add(item_bytes, Ordering::Relaxed);
+                emit_global(item.remote_path.clone(), 0, 0);
+
+                if tx
+                    .send(PlannedDownload {
+                        remote,
+                        dest,
+                        label: item.name.clone(),
+                        is_dir: item.is_dir,
+                        item_files,
+                        item_bytes,
+                        expected_files,
+                    })
+                    .await
+                    .is_err()
+                {
+                    break;
+                }
+            }
+            scanning_done.store(true, Ordering::SeqCst);
+            drop(tx);
+            emit_global(String::new(), 0, 0);
+            Ok::<(), droidark_core::CoreError>(())
+        };
+
+        let consumer = async {
+            let mut warnings = Vec::new();
             emit(CoreEvent::StageChanged {
                 run_id: None,
-                stage: "scanning".to_string(),
+                stage: "copying".to_string(),
                 message: locale
-                    .pick(
-                        "Counting selected phone files",
-                        "正在统计已选手机文件数量与大小",
-                    )
+                    .pick("Copying selected items to Mac", "正在将已选项目复制到电脑")
                     .to_string(),
                 timestamp: chrono::Utc::now(),
             });
-        }
 
-        let mut planned: Vec<(RemotePath, PathBuf, bool, u64, u64)> =
-            Vec::with_capacity(items.len());
-        let mut total_files = 0u64;
-        let mut total_bytes = 0u64;
-        let dest_root = PathBuf::from(&local_dest_dir);
+            while let Some(job) = rx.recv().await {
+                token.check()?;
+                let item_id = job.remote.to_string();
+                emit(CoreEvent::QueueItemUpdated {
+                    run_id: None,
+                    item_id: item_id.clone(),
+                    label: job.label.clone(),
+                    status: "transferring".to_string(),
+                    completed_files: 0,
+                    total_files: job.item_files,
+                    completed_bytes: 0,
+                    total_bytes: job.item_bytes,
+                    skipped_unchanged_files: 0,
+                    skipped_unchanged_bytes: 0,
+                    error_skips: 0,
+                    current_file: Some(item_id.clone()),
+                });
+                emit_global(item_id.clone(), 0, 0);
 
-        for item in &items {
-            token.check()?;
-            let remote = RemotePath::parse(&item.remote_path)?;
-            let dest = dest_root.join(&item.name);
-            let (item_files, item_bytes) = if item.is_dir {
-                match backend
-                    .scan_tree(&parsed_serial, &remote, &[], &token)
-                    .await
-                {
-                    Ok(manifest) => {
-                        let f = (manifest.files.len() as u64).max(1);
-                        let b: u64 = manifest.files.iter().map(|e| e.size_bytes).sum();
-                        (f, b)
-                    }
-                    Err(droidark_core::CoreError::Cancelled) => {
-                        return Err(droidark_core::CoreError::Cancelled);
-                    }
-                    Err(_) => (1, 0),
-                }
-            } else {
-                (1, item.size_bytes)
-            };
-            total_files = total_files.saturating_add(item_files);
-            total_bytes = total_bytes.saturating_add(item_bytes);
-            planned.push((remote, dest, item.is_dir, item_files, item_bytes));
-        }
+                let mut item_skips = 0u64;
 
-        emit(CoreEvent::StageChanged {
-            run_id: None,
-            stage: "copying".to_string(),
-            message: locale
-                .pick("Copying selected items to Mac", "正在将已选项目复制到电脑")
-                .to_string(),
-            timestamp: chrono::Utc::now(),
-        });
-
-        let mut completed_files = 0u64;
-        let mut completed_bytes = 0u64;
-
-        for (remote, dest, is_dir, item_files, item_bytes) in planned {
-            token.check()?;
-            let base_f = completed_files;
-            let base_b = completed_bytes;
-            emit(CoreEvent::TransferProgress {
-                run_id: None,
-                current_item: remote.to_string(),
-                completed_files: base_f,
-                total_files,
-                completed_bytes: base_b,
-                total_bytes,
-            });
-
-            if is_dir {
-                let app_tick = app.clone();
-                download_path_with_progress(
-                    &backend,
-                    &parsed_serial,
-                    &remote,
-                    &dest,
-                    true,
-                    &token,
-                    &|tick| {
-                        let in_flight_b = tick
-                            .bytes_transferred
-                            .or_else(|| {
-                                tick.percent
-                                    .map(|p| item_bytes.saturating_mul(u64::from(p)) / 100)
-                            })
-                            .unwrap_or(0)
-                            .min(item_bytes.max(tick.bytes_transferred.unwrap_or(0)));
-                        let in_flight_f = tick
-                            .files_transferred
-                            .or_else(|| {
-                                tick.percent
-                                    .map(|p| item_files.saturating_mul(u64::from(p)) / 100)
-                            })
-                            .unwrap_or(0)
-                            .min(item_files);
-                        let _ = app_tick.emit(
-                            CORE_EVENT_NAME,
-                            &CoreEvent::TransferProgress {
-                                run_id: None,
-                                current_item: tick.item,
-                                completed_files: base_f.saturating_add(in_flight_f),
-                                total_files,
-                                completed_bytes: base_b.saturating_add(in_flight_b),
-                                total_bytes,
-                            },
-                        );
-                    },
-                )
-                .await?;
-            } else {
-                let pull_fut =
-                    download_path(&backend, &parsed_serial, &remote, &dest, false, &token);
-                tokio::pin!(pull_fut);
-                let mut ticker = tokio::time::interval(std::time::Duration::from_millis(350));
-                ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-                ticker.tick().await;
-                let mut last_seen = 0u64;
-
-                loop {
-                    tokio::select! {
-                        res = &mut pull_fut => {
-                            res?;
-                            break;
-                        }
-                        _ = ticker.tick() => {
-                            let cur = std::fs::metadata(&dest)
-                                .map(|m| m.len())
+                if job.is_dir {
+                    download_path_with_progress(
+                        &backend,
+                        &parsed_serial,
+                        &job.remote,
+                        &job.dest,
+                        true,
+                        &token,
+                        &|tick| {
+                            let in_flight_b = tick
+                                .bytes_transferred
+                                .or_else(|| {
+                                    tick.percent
+                                        .map(|p| job.item_bytes.saturating_mul(u64::from(p)) / 100)
+                                })
                                 .unwrap_or(0)
-                                .min(item_bytes.max(1));
-                            if cur > last_seen {
-                                last_seen = cur;
-                                emit(CoreEvent::TransferProgress {
-                                    run_id: None,
-                                    current_item: remote.to_string(),
-                                    completed_files: base_f,
-                                    total_files,
-                                    completed_bytes: base_b.saturating_add(cur),
-                                    total_bytes,
-                                });
+                                .min(job.item_bytes.max(tick.bytes_transferred.unwrap_or(0)));
+                            let in_flight_f = tick
+                                .files_transferred
+                                .or_else(|| {
+                                    tick.percent
+                                        .map(|p| job.item_files.saturating_mul(u64::from(p)) / 100)
+                                })
+                                .unwrap_or(0)
+                                .min(job.item_files);
+                            emit_global(tick.item.clone(), in_flight_f, in_flight_b);
+                            emit(CoreEvent::QueueItemUpdated {
+                                run_id: None,
+                                item_id: item_id.clone(),
+                                label: job.label.clone(),
+                                status: "transferring".to_string(),
+                                completed_files: in_flight_f,
+                                total_files: job.item_files,
+                                completed_bytes: in_flight_b,
+                                total_bytes: job.item_bytes,
+                                skipped_unchanged_files: 0,
+                                skipped_unchanged_bytes: 0,
+                                error_skips: 0,
+                                current_file: Some(tick.item),
+                            });
+                        },
+                    )
+                    .await?;
+
+                    // Self-heal any files silently omitted by `adb pull` despite exit 0.
+                    for (r_file, l_file, _) in &job.expected_files {
+                        if !l_file.is_file() {
+                            token.check()?;
+                            if let Ok(outcome) = backend
+                                .pull_file(&parsed_serial, r_file, l_file, &token)
+                                .await
+                            {
+                                if !outcome.succeeded {
+                                    item_skips += 1;
+                                    warnings.push(format!("{r_file}: {}", outcome.error_output));
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    let pull_fut = download_path(
+                        &backend,
+                        &parsed_serial,
+                        &job.remote,
+                        &job.dest,
+                        false,
+                        &token,
+                    );
+                    tokio::pin!(pull_fut);
+                    let mut ticker = tokio::time::interval(std::time::Duration::from_millis(350));
+                    ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+                    ticker.tick().await;
+                    let mut last_seen = 0u64;
+
+                    loop {
+                        tokio::select! {
+                            res = &mut pull_fut => {
+                                res?;
+                                break;
+                            }
+                            _ = ticker.tick() => {
+                                let cur = std::fs::metadata(&job.dest)
+                                    .map(|m| m.len())
+                                    .unwrap_or(0)
+                                    .min(job.item_bytes.max(1));
+                                if cur > last_seen {
+                                    last_seen = cur;
+                                    emit_global(item_id.clone(), 0, cur);
+                                    emit(CoreEvent::QueueItemUpdated {
+                                        run_id: None,
+                                        item_id: item_id.clone(),
+                                        label: job.label.clone(),
+                                        status: "transferring".to_string(),
+                                        completed_files: 0,
+                                        total_files: 1,
+                                        completed_bytes: cur,
+                                        total_bytes: job.item_bytes,
+                                        skipped_unchanged_files: 0,
+                                        skipped_unchanged_bytes: 0,
+                                        error_skips: 0,
+                                        current_file: Some(item_id.clone()),
+                                    });
+                                }
                             }
                         }
                     }
                 }
+
+                let actual_written = if job.item_bytes == 0 {
+                    measure_local_path_totals(&job.dest).1
+                } else {
+                    job.item_bytes
+                };
+                completed_files.fetch_add(job.item_files, Ordering::Relaxed);
+                completed_bytes.fetch_add(actual_written, Ordering::Relaxed);
+                emit_global(item_id.clone(), 0, 0);
+                emit(CoreEvent::QueueItemUpdated {
+                    run_id: None,
+                    item_id,
+                    label: job.label,
+                    status: if item_skips > 0 {
+                        "completed_with_skips".to_string()
+                    } else {
+                        "completed".to_string()
+                    },
+                    completed_files: job.item_files,
+                    total_files: job.item_files,
+                    completed_bytes: actual_written,
+                    total_bytes: job.item_bytes.max(actual_written),
+                    skipped_unchanged_files: 0,
+                    skipped_unchanged_bytes: 0,
+                    error_skips: item_skips,
+                    current_file: None,
+                });
             }
 
-            let actual_written = if item_bytes == 0 {
-                measure_local_path_totals(&dest).1
-            } else {
-                item_bytes
-            };
-            completed_files = completed_files.saturating_add(item_files);
-            completed_bytes = completed_bytes.saturating_add(actual_written);
-            emit(CoreEvent::TransferProgress {
-                run_id: None,
-                current_item: remote.to_string(),
-                completed_files,
-                total_files,
-                completed_bytes,
-                total_bytes: total_bytes.max(completed_bytes),
-            });
-        }
+            Ok::<Vec<String>, droidark_core::CoreError>(warnings)
+        };
+
+        let (p_res, c_res) = tokio::join!(producer, consumer);
+        p_res?;
+        let warnings = c_res?;
 
         Ok::<BatchTransferSummary, droidark_core::CoreError>(BatchTransferSummary {
-            completed_files,
-            total_files,
-            bytes_transferred: completed_bytes,
-            warnings: Vec::new(),
+            completed_files: completed_files.load(Ordering::Relaxed),
+            total_files: planned_files.load(Ordering::Relaxed),
+            bytes_transferred: completed_bytes.load(Ordering::Relaxed),
+            warnings,
         })
     }
     .await;
@@ -772,6 +939,28 @@ async fn files_upload_batch(
         let total_files: u64 = scanned.iter().map(|(_, f, _)| *f).sum();
         let total_bytes: u64 = scanned.iter().map(|(_, _, b)| *b).sum();
 
+        for (p, f_cnt, b_cnt) in &scanned {
+            let id = p.to_string_lossy().to_string();
+            let label = p
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_else(|| id.clone());
+            emit(CoreEvent::QueueItemUpdated {
+                run_id: None,
+                item_id: id,
+                label,
+                status: "pending".to_string(),
+                completed_files: 0,
+                total_files: *f_cnt,
+                completed_bytes: 0,
+                total_bytes: *b_cnt,
+                skipped_unchanged_files: 0,
+                skipped_unchanged_bytes: 0,
+                error_skips: 0,
+                current_file: None,
+            });
+        }
+
         emit(CoreEvent::StageChanged {
             run_id: None,
             stage: "uploading".to_string(),
@@ -789,22 +978,86 @@ async fn files_upload_batch(
 
         for (local_path, item_files, item_bytes) in scanned {
             token.check()?;
+            let item_id = local_path.to_string_lossy().to_string();
             let name = local_path
                 .file_name()
                 .map(|n| n.to_string_lossy().to_string())
                 .unwrap_or_else(|| "item".to_string());
             let dest = remote_root.join(&name)?;
 
+            let base_f = completed_files;
+            let base_b = completed_bytes;
+            emit(CoreEvent::QueueItemUpdated {
+                run_id: None,
+                item_id: item_id.clone(),
+                label: name.clone(),
+                status: "transferring".to_string(),
+                completed_files: 0,
+                total_files: item_files,
+                completed_bytes: 0,
+                total_bytes: item_bytes,
+                skipped_unchanged_files: 0,
+                skipped_unchanged_bytes: 0,
+                error_skips: 0,
+                current_file: Some(item_id.clone()),
+            });
             emit(CoreEvent::TransferProgress {
                 run_id: None,
-                current_item: local_path.to_string_lossy().to_string(),
-                completed_files,
+                current_item: item_id.clone(),
+                completed_files: base_f,
                 total_files,
-                completed_bytes,
+                completed_bytes: base_b,
                 total_bytes,
+                scanning_active: false,
+                skipped_unchanged_files: 0,
+                skipped_unchanged_bytes: 0,
             });
 
-            upload_path(&backend, &parsed_serial, &local_path, &dest, &token).await?;
+            if !local_path.exists() {
+                return Err(droidark_core::CoreError::InvalidArgument {
+                    detail: format!("local source does not exist: {}", local_path.display()),
+                });
+            }
+
+            backend
+                .push_path_with_progress(&parsed_serial, &local_path, &dest, &token, &|tick| {
+                    let in_flight_b = tick
+                        .percent
+                        .map(|p| item_bytes.saturating_mul(u64::from(p)) / 100)
+                        .unwrap_or(0)
+                        .min(item_bytes);
+                    let in_flight_f = tick
+                        .percent
+                        .map(|p| item_files.saturating_mul(u64::from(p)) / 100)
+                        .unwrap_or(0)
+                        .min(item_files);
+                    emit(CoreEvent::TransferProgress {
+                        run_id: None,
+                        current_item: tick.item.clone(),
+                        completed_files: base_f.saturating_add(in_flight_f),
+                        total_files,
+                        completed_bytes: base_b.saturating_add(in_flight_b),
+                        total_bytes,
+                        scanning_active: false,
+                        skipped_unchanged_files: 0,
+                        skipped_unchanged_bytes: 0,
+                    });
+                    emit(CoreEvent::QueueItemUpdated {
+                        run_id: None,
+                        item_id: item_id.clone(),
+                        label: name.clone(),
+                        status: "transferring".to_string(),
+                        completed_files: in_flight_f,
+                        total_files: item_files,
+                        completed_bytes: in_flight_b,
+                        total_bytes: item_bytes,
+                        skipped_unchanged_files: 0,
+                        skipped_unchanged_bytes: 0,
+                        error_skips: 0,
+                        current_file: Some(tick.item),
+                    });
+                })
+                .await?;
 
             completed_files = completed_files.saturating_add(item_files);
             completed_bytes = completed_bytes.saturating_add(item_bytes);
@@ -815,6 +1068,23 @@ async fn files_upload_batch(
                 total_files,
                 completed_bytes,
                 total_bytes,
+                scanning_active: false,
+                skipped_unchanged_files: 0,
+                skipped_unchanged_bytes: 0,
+            });
+            emit(CoreEvent::QueueItemUpdated {
+                run_id: None,
+                item_id,
+                label: name,
+                status: "completed".to_string(),
+                completed_files: item_files,
+                total_files: item_files,
+                completed_bytes: item_bytes,
+                total_bytes: item_bytes,
+                skipped_unchanged_files: 0,
+                skipped_unchanged_bytes: 0,
+                error_skips: 0,
+                current_file: None,
             });
         }
 

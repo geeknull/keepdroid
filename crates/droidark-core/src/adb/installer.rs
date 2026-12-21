@@ -362,6 +362,9 @@ async fn download_to_file(
             total_files: 1,
             completed_bytes: downloaded,
             total_bytes,
+            scanning_active: false,
+            skipped_unchanged_files: 0,
+            skipped_unchanged_bytes: 0,
         });
     }
 

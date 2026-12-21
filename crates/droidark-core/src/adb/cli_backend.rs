@@ -702,6 +702,19 @@ impl DeviceBackend for AdbCliBackend {
         prune_paths: &[RemotePath],
         cancel: &CancelToken,
     ) -> CoreResult<RemoteTreeManifest> {
+        self.scan_tree_with_progress(serial, root, prune_paths, cancel, &|_, _, _| {})
+            .await
+    }
+
+    async fn scan_tree_with_progress(
+        &self,
+        serial: &DeviceSerial,
+        root: &RemotePath,
+        prune_paths: &[RemotePath],
+        cancel: &CancelToken,
+        on_progress: &(dyn Fn(u64, u64, RemotePath) + Send + Sync),
+    ) -> CoreResult<RemoteTreeManifest> {
+        cancel.check()?;
         let escaped_root = shell_escape(root.as_str());
         let relevant_prunes: Vec<&RemotePath> = prune_paths
             .iter()
@@ -737,13 +750,101 @@ impl DeviceBackend for AdbCliBackend {
         };
 
         let script = format!("{find_expr} | xargs -0 -n {XARGS_BATCH_SIZE} stat -c '%F|%s|%Y|%n'");
-        let res = self.run_shell(serial, &script, cancel).await?;
-        let stdout = String::from_utf8_lossy(&res.stdout);
-        let stderr = String::from_utf8_lossy(&res.stderr);
+        let mut child = Command::new(&self.adb_path)
+            .args(["-s", serial.as_str(), "shell", &script])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()?;
 
-        let (files, directories, symlink_paths) = parse_stat_scan_output(&stdout);
+        let mut stdout_pipe = child.stdout.take();
+        let mut stderr_pipe = child.stderr.take();
+        let stderr_task = tokio::spawn(async move {
+            let mut buf = String::new();
+            if let Some(ref mut r) = stderr_pipe {
+                let _ = r.read_to_string(&mut buf).await;
+            }
+            buf
+        });
+
+        let mut files = Vec::new();
+        let mut directories = Vec::new();
+        let mut symlink_paths = Vec::new();
+        let mut stdout_skips = Vec::new();
+        let mut discovered_bytes = 0u64;
+        let mut last_emit = std::time::Instant::now();
+        let mut line_buf = Vec::<u8>::new();
+        let mut chunk = [0u8; 8192];
+
+        if let Some(ref mut out) = stdout_pipe {
+            loop {
+                let n = tokio::select! {
+                    _ = cancel.cancelled() => {
+                        let _ = child.kill().await;
+                        let _ = child.wait().await;
+                        stderr_task.abort();
+                        return Err(CoreError::Cancelled);
+                    }
+                    res = out.read(&mut chunk) => res?,
+                };
+                if n == 0 {
+                    break;
+                }
+                for &b in &chunk[..n] {
+                    if b == b'\n' {
+                        let line = String::from_utf8_lossy(&line_buf);
+                        parse_single_scan_line(
+                            &line,
+                            &mut files,
+                            &mut directories,
+                            &mut symlink_paths,
+                            &mut stdout_skips,
+                            &mut discovered_bytes,
+                        );
+                        line_buf.clear();
+                    } else if b != b'\r' {
+                        line_buf.push(b);
+                    }
+                }
+                if last_emit.elapsed() >= Duration::from_millis(220) {
+                    last_emit = std::time::Instant::now();
+                    let latest = files
+                        .last()
+                        .map(|f| f.path.clone())
+                        .or_else(|| directories.last().cloned())
+                        .unwrap_or_else(|| root.clone());
+                    on_progress(files.len() as u64, discovered_bytes, latest);
+                }
+            }
+        }
+        if !line_buf.is_empty() {
+            let line = String::from_utf8_lossy(&line_buf);
+            parse_single_scan_line(
+                &line,
+                &mut files,
+                &mut directories,
+                &mut symlink_paths,
+                &mut stdout_skips,
+                &mut discovered_bytes,
+            );
+        }
+
+        let _status = tokio::select! {
+            _ = cancel.cancelled() => {
+                let _ = child.kill().await;
+                let _ = child.wait().await;
+                stderr_task.abort();
+                return Err(CoreError::Cancelled);
+            }
+            w = child.wait() => w?,
+        };
+        let stderr = stderr_task.await.unwrap_or_default();
+
+        on_progress(files.len() as u64, discovered_bytes, root.clone());
+
         let mut skipped = parse_shell_stderr_skips(&stderr);
-        skipped.extend(parse_shell_stderr_skips(&stdout));
+        skipped.extend(stdout_skips);
 
         let targets = if symlink_paths.is_empty() {
             BTreeMap::new()
@@ -987,19 +1088,97 @@ impl DeviceBackend for AdbCliBackend {
         remote_dest: &RemotePath,
         cancel: &CancelToken,
     ) -> CoreResult<()> {
-        let args = vec![
-            "-s".to_string(),
-            serial.as_str().to_string(),
-            "push".to_string(),
-            local_path.to_string_lossy().to_string(),
-            remote_dest.as_str().to_string(),
-        ];
-        let res = self.run_adb(&args, cancel).await?;
-        if !res.success {
+        self.push_path_with_progress(serial, local_path, remote_dest, cancel, &|_| {})
+            .await
+    }
+
+    async fn push_path_with_progress(
+        &self,
+        serial: &DeviceSerial,
+        local_path: &Path,
+        remote_dest: &RemotePath,
+        cancel: &CancelToken,
+        on_tick: &(dyn Fn(TransferProgressTick) + Send + Sync),
+    ) -> CoreResult<()> {
+        cancel.check()?;
+        let mut child = Command::new(&self.adb_path)
+            .args([
+                "-s",
+                serial.as_str(),
+                "push",
+                &local_path.to_string_lossy(),
+                remote_dest.as_str(),
+            ])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()?;
+
+        let mut stdout_pipe = child.stdout.take();
+        let mut stderr_pipe = child.stderr.take();
+        let stderr_task = tokio::spawn(async move {
+            let mut buf = String::new();
+            if let Some(ref mut r) = stderr_pipe {
+                let _ = r.read_to_string(&mut buf).await;
+            }
+            buf
+        });
+
+        let mut line_buf = Vec::<u8>::new();
+        let mut chunk = [0u8; 4096];
+        if let Some(ref mut out) = stdout_pipe {
+            loop {
+                let n = tokio::select! {
+                    _ = cancel.cancelled() => {
+                        let _ = child.kill().await;
+                        let _ = child.wait().await;
+                        stderr_task.abort();
+                        return Err(CoreError::Cancelled);
+                    }
+                    res = out.read(&mut chunk) => res?,
+                };
+                if n == 0 {
+                    break;
+                }
+                for &b in &chunk[..n] {
+                    if b == b'\n' || b == b'\r' {
+                        if !line_buf.is_empty() {
+                            let line = String::from_utf8_lossy(&line_buf).trim().to_string();
+                            line_buf.clear();
+                            if !line.is_empty() {
+                                let percent = parse_adb_pull_percent(&line);
+                                let item = strip_adb_percent_prefix(&line);
+                                on_tick(TransferProgressTick {
+                                    item,
+                                    percent,
+                                    bytes_transferred: None,
+                                    files_transferred: None,
+                                });
+                            }
+                        }
+                    } else {
+                        line_buf.push(b);
+                    }
+                }
+            }
+        }
+
+        let status = tokio::select! {
+            _ = cancel.cancelled() => {
+                let _ = child.kill().await;
+                let _ = child.wait().await;
+                stderr_task.abort();
+                return Err(CoreError::Cancelled);
+            }
+            w = child.wait() => w?,
+        };
+        let stderr = stderr_task.await.unwrap_or_default();
+        if !status.success() {
             return Err(CoreError::AdbCommandFailed {
                 command: "adb push".to_string(),
-                exit_code: res.exit_code,
-                stderr: String::from_utf8_lossy(&res.stderr).trim().to_string(),
+                exit_code: status.code(),
+                stderr: stderr.trim().to_string(),
             });
         }
         Ok(())
@@ -1202,6 +1381,42 @@ impl DeviceBackend for AdbCliBackend {
         }
         Ok(bytes)
     }
+}
+
+fn parse_single_scan_line(
+    line: &str,
+    files: &mut Vec<RemoteFileEntry>,
+    dirs: &mut Vec<RemotePath>,
+    symlinks: &mut Vec<RemotePath>,
+    skips: &mut Vec<SkippedEntry>,
+    discovered_bytes: &mut u64,
+) {
+    let mut parts = line.splitn(4, '|');
+    if let (Some(kind_raw), Some(size_raw), Some(mtime_raw), Some(path_raw)) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+    {
+        if let (Ok(size_bytes), Ok(mtime_secs), Ok(path)) = (
+            size_raw.trim().parse::<u64>(),
+            mtime_raw.trim().parse::<i64>(),
+            RemotePath::parse(path_raw),
+        ) {
+            let kind_lower = kind_raw.trim().to_lowercase();
+            if kind_lower.starts_with("regular") {
+                *discovered_bytes = discovered_bytes.saturating_add(size_bytes);
+                files.push(RemoteFileEntry {
+                    path,
+                    size_bytes,
+                    mtime_secs,
+                });
+            } else if kind_lower == "directory" {
+                dirs.push(path);
+            } else if kind_lower.contains("symbolic link") {
+                symlinks.push(path);
+            }
+            return;
+        }
+    }
+    skips.extend(parse_shell_stderr_skips(line));
 }
 
 fn parse_adb_pull_percent(line: &str) -> Option<u8> {

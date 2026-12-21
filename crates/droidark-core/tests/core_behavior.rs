@@ -919,6 +919,136 @@ symbolic link|15|1700000003|/sdcard
     );
 }
 
+#[tokio::test]
+async fn streaming_backup_heals_silent_adb_dir_pull_omissions_and_emits_queue_events() {
+    let fake = FakeDeviceBackend::new();
+    fake.add_device(sample_device());
+
+    // Simulate both real Android 13 SELinux `adb pull` silent-exit-0 omissions:
+    // 1. Recoverable subdirectory file (like `/vendor/lib/rfsa/adsp/libdsp.so`): omitted by dir pull,
+    //    succeeds when retried via direct `pull_file`.
+    fake.add_file(
+        "/vendor/lib/rfsa/adsp/libdsp.so",
+        b"dsp-blob".to_vec(),
+        1_700_000_000,
+        true,
+    );
+    fake.add_file(
+        "/vendor/lib/rfsa/adsp/libnn.so",
+        b"nn-blob".to_vec(),
+        1_700_000_000,
+        true,
+    );
+    fake.add_file(
+        "/vendor/lib/rfsa/other.txt",
+        b"ok".to_vec(),
+        1_700_000_000,
+        true,
+    );
+    fake.add_silent_dir_pull_omission("/vendor/lib/rfsa/adsp/libdsp.so", false);
+
+    // 2. `adbd`-denied file (like `/system/etc/task_profiles/cgroups_28.json`): visible to `shell`,
+    //    silently omitted by dir pull, returns PermissionDenied on direct `pull_file`.
+    fake.add_file(
+        "/system/etc/task_profiles/task_profiles_28.json",
+        b"{}".to_vec(),
+        1_700_000_000,
+        true,
+    );
+    fake.add_file(
+        "/system/etc/task_profiles/cgroups_28.json",
+        b"locked".to_vec(),
+        1_700_000_000,
+        true,
+    );
+    fake.add_silent_dir_pull_omission("/system/etc/task_profiles/cgroups_28.json", true);
+
+    let cancel = CancelToken::new();
+    let device = resolve_online_device(&fake, None, &cancel).await.unwrap();
+    let tmp = tempdir().unwrap();
+    let history = HistoryStore::open_at(tmp.path().join("history"));
+
+    let recorded_events = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let sink_events = recorded_events.clone();
+    let sink = droidark_core::events::CallbackEventSink::new(move |ev| {
+        sink_events.lock().unwrap().push(ev);
+    });
+
+    let req = BackupRequest {
+        serial: device.serial.clone(),
+        scope: ScanScope::CustomPaths {
+            paths: vec![
+                RemotePath::parse("/vendor/lib/rfsa").unwrap(),
+                RemotePath::parse("/system/etc/task_profiles").unwrap(),
+            ],
+        },
+        mode: BackupMode::NewSnapshot {
+            dest_root: tmp.path().join("out"),
+            folder_name: Some("heal-test".to_string()),
+        },
+        incremental_mode: IncrementalCompareMode::default(),
+        verify_after_backup: true,
+        verify_level: VerifyLevel::FastStrict,
+        export_app_inventory: false,
+        export_apks: false,
+        locale: Locale::ZhCn,
+    };
+
+    let record = run_backup(&fake, &history, &device, &req, "desktop", &cancel, &sink)
+        .await
+        .unwrap();
+
+    // Recoverable silent omission was automatically healed onto host disk.
+    assert!(record
+        .destination
+        .join("vendor/lib/rfsa/adsp/libdsp.so")
+        .is_file());
+    assert!(record
+        .destination
+        .join("vendor/lib/rfsa/adsp/libnn.so")
+        .is_file());
+    assert!(record
+        .destination
+        .join("system/etc/task_profiles/task_profiles_28.json")
+        .is_file());
+
+    // `adbd`-denied file was NOT copied and WAS transparently logged as PermissionDenied.
+    assert!(!record
+        .destination
+        .join("system/etc/task_profiles/cgroups_28.json")
+        .exists());
+    let summary = record.backup.as_ref().unwrap();
+    assert!(summary.skipped.iter().any(|s| {
+        s.path.as_str() == "/system/etc/task_profiles/cgroups_28.json"
+            && s.reason == SkipReason::PermissionDenied
+    }));
+
+    // Independent verification passes with 0 missing files and transparent logged skip.
+    let ver = record.verification.as_ref().unwrap();
+    assert_eq!(ver.status, VerificationStatus::PassedWithSkipped);
+    assert!(ver.missing_on_local.is_empty());
+    assert_eq!(ver.matched_files, 4);
+    assert_eq!(record.status, RunStatus::CompletedWithWarnings);
+
+    // Queue lifecycle transitions and scan completion lock were emitted.
+    let events = recorded_events.lock().unwrap();
+    assert!(events.iter().any(|e| matches!(
+        e,
+        droidark_core::events::CoreEvent::QueueItemUpdated { status, .. } if status == "pending"
+    )));
+    assert!(events.iter().any(|e| matches!(
+        e,
+        droidark_core::events::CoreEvent::QueueItemUpdated { status, .. } if status == "completed"
+    )));
+    assert!(events.iter().any(|e| matches!(
+        e,
+        droidark_core::events::CoreEvent::TransferProgress {
+            scanning_active: false,
+            ..
+        }
+    )));
+}
+
 fn create_zip_with_entry(zip_path: &Path, entry_name: &str, data: &[u8]) {
     let file = File::create(zip_path).unwrap();
     let mut writer = zip::ZipWriter::new(file);

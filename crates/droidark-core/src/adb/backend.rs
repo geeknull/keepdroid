@@ -110,6 +110,22 @@ pub trait DeviceBackend: Send + Sync {
         cancel: &CancelToken,
     ) -> CoreResult<RemoteTreeManifest>;
 
+    /// Streaming variant of [`DeviceBackend::scan_tree`] that invokes `on_progress` periodically
+    /// with `(files_discovered, bytes_discovered, latest_path)` while scanning large directories.
+    async fn scan_tree_with_progress(
+        &self,
+        serial: &DeviceSerial,
+        root: &RemotePath,
+        prune_paths: &[RemotePath],
+        cancel: &CancelToken,
+        on_progress: &(dyn Fn(u64, u64, RemotePath) + Send + Sync),
+    ) -> CoreResult<RemoteTreeManifest> {
+        let manifest = self.scan_tree(serial, root, prune_paths, cancel).await?;
+        let total_bytes: u64 = manifest.files.iter().map(|f| f.size_bytes).sum();
+        on_progress(manifest.files.len() as u64, total_bytes, root.clone());
+        Ok(manifest)
+    }
+
     /// Pulls a remote directory tree in one persistent stream into a not-yet-existing `local_dir`.
     async fn pull_dir_stream(
         &self,
@@ -137,6 +153,19 @@ pub trait DeviceBackend: Send + Sync {
         remote_dest: &RemotePath,
         cancel: &CancelToken,
     ) -> CoreResult<()>;
+
+    /// Uploads a host file or directory to `remote_dest` while emitting streaming progress ticks.
+    async fn push_path_with_progress(
+        &self,
+        serial: &DeviceSerial,
+        local_path: &Path,
+        remote_dest: &RemotePath,
+        cancel: &CancelToken,
+        _on_tick: &(dyn Fn(TransferProgressTick) + Send + Sync),
+    ) -> CoreResult<()> {
+        self.push_path(serial, local_path, remote_dest, cancel)
+            .await
+    }
 
     /// Creates a directory (and missing parents) on the device.
     async fn mkdir(
@@ -224,6 +253,11 @@ struct FakeState {
     nodes: BTreeMap<RemotePath, FakeFsNode>,
     apps: Vec<InstalledApp>,
     wireless_log: Vec<String>,
+    /// Files silently omitted by `pull_dir_stream` despite exit code 0 (simulates Android 13
+    /// `adbd` SELinux sync-protocol omission during directory pulls).
+    silent_dir_pull_omissions: BTreeSet<RemotePath>,
+    /// Files readable via `shell stat` (`scan_tree`) yet denied when `adbd` pulls them directly.
+    adbd_pull_denied: BTreeSet<RemotePath>,
 }
 
 /// Deterministic, in-memory [`DeviceBackend`] for unit and edge-case integration tests.
@@ -313,6 +347,18 @@ impl FakeDeviceBackend {
             .collect();
         for key in to_remove {
             guard.nodes.remove(&key);
+        }
+    }
+
+    /// Marks a remote path to be silently omitted during `pull_dir_stream` despite exit code 0.
+    /// When `also_deny_direct_pull` is `true`, direct `pull_file` also returns `PermissionDenied`
+    /// (modeling Android 13 `shell` vs `adbd` SELinux domain differences).
+    pub fn add_silent_dir_pull_omission(&self, raw_path: &str, also_deny_direct_pull: bool) {
+        let path = RemotePath::parse(raw_path).expect("valid test remote path");
+        let mut guard = self.state.write().expect("lock");
+        guard.silent_dir_pull_omissions.insert(path.clone());
+        if also_deny_direct_pull {
+            guard.adbd_pull_denied.insert(path);
         }
     }
 
@@ -618,7 +664,8 @@ impl DeviceBackend for FakeDeviceBackend {
         let mut had_failure: Option<String> = None;
 
         for (path, node) in &guard.nodes {
-            if !path.starts_with_path(remote_dir) {
+            if !path.starts_with_path(remote_dir) || guard.silent_dir_pull_omissions.contains(path)
+            {
                 continue;
             }
             match node {
@@ -652,7 +699,10 @@ impl DeviceBackend for FakeDeviceBackend {
 
         std::fs::create_dir_all(local_dir)?;
         for (path, node) in &guard.nodes {
-            if !path.starts_with_path(remote_dir) || path == remote_dir {
+            if !path.starts_with_path(remote_dir)
+                || path == remote_dir
+                || guard.silent_dir_pull_omissions.contains(path)
+            {
                 continue;
             }
             let rel = path
@@ -704,6 +754,15 @@ impl DeviceBackend for FakeDeviceBackend {
     ) -> CoreResult<PullOutcome> {
         cancel.check()?;
         let guard = self.state.read().expect("lock");
+        if guard.adbd_pull_denied.contains(remote_file) {
+            return Ok(PullOutcome {
+                succeeded: false,
+                error_output: format!(
+                    "adb: error: failed to stat remote object '{remote_file}': Permission denied"
+                ),
+                skip_reason: Some(SkipReason::PermissionDenied),
+            });
+        }
         match guard.nodes.get(remote_file) {
             Some(FakeFsNode::File {
                 bytes,
@@ -874,6 +933,12 @@ impl DeviceBackend for FakeDeviceBackend {
     ) -> CoreResult<Vec<u8>> {
         cancel.check()?;
         let guard = self.state.read().expect("lock");
+        if guard.adbd_pull_denied.contains(remote_file) {
+            return Err(CoreError::PermissionDenied {
+                path: remote_file.to_string(),
+                detail: "Permission denied".to_string(),
+            });
+        }
         match guard.nodes.get(remote_file) {
             Some(FakeFsNode::File {
                 bytes,

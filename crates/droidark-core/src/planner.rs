@@ -44,6 +44,8 @@ pub struct FastDirPullAction {
     pub file_count: u64,
     /// Total planned bytes inside this subtree.
     pub total_bytes: u64,
+    /// Every file expected to land inside `local_dir` so silent `adb pull` omissions can be healed.
+    pub expected_files: Vec<FilePullAction>,
 }
 
 /// Planned single-file pull action.
@@ -327,24 +329,34 @@ pub fn build_backup_plan(
             local_dir,
             file_count,
             total_bytes,
+            expected_files: Vec::new(),
         });
         chosen_fast_dirs.push(dir);
     }
 
-    // Plan every file not covered by a fast directory pull.
+    // Attach expected files to each fast directory stream, and plan remaining files individually.
     for file in &manifest.files {
-        if chosen_fast_dirs
-            .iter()
-            .any(|dir| file.path.starts_with_path(dir))
-        {
-            continue;
-        }
-
         let local_rel = local_rel_map
             .get(&file.path)
             .cloned()
             .unwrap_or_else(|| file.path.strip_leading_slash().to_string());
         let local_path = dest_dir.join(&local_rel);
+
+        if let Some(fast_idx) = chosen_fast_dirs
+            .iter()
+            .position(|dir| file.path.starts_with_path(dir))
+        {
+            plan.fast_dir_pulls[fast_idx]
+                .expected_files
+                .push(FilePullAction {
+                    remote: file.clone(),
+                    local_path,
+                    local_rel_path: local_rel,
+                    requires_checksum_check: false,
+                });
+            continue;
+        }
+
         let norm_key = file.path.to_normalized_rel();
 
         if let Some(existing) = local.files.get(&norm_key) {
@@ -391,39 +403,54 @@ pub fn build_backup_plan(
     // Mirror extras calculation is strictly gated on BackupMode::ExactMirror and protects
     // any local file living beneath an unreadable remote prefix from accidental quarantine/deletion.
     if matches!(mode, BackupMode::ExactMirror { .. }) {
-        let remote_keys: BTreeSet<NormalizedRelPath> = manifest
-            .files
-            .iter()
-            .map(|f| f.path.to_normalized_rel())
-            .collect();
-
-        let unreadable_prefixes: Vec<RemotePath> =
-            manifest.skipped.iter().map(|s| s.path.clone()).collect();
-        plan.protected_unreadable_prefixes = unreadable_prefixes.clone();
-
-        for (norm_rel, local_entry) in &local.files {
-            if remote_keys.contains(norm_rel) {
-                continue;
-            }
-            let as_remote = RemotePath::parse(format!("/{}", norm_rel.as_str())).ok();
-            let is_protected = as_remote.as_ref().is_some_and(|rp| {
-                unreadable_prefixes
-                    .iter()
-                    .any(|prefix| rp.starts_with_path(prefix))
-            });
-            if is_protected {
-                continue;
-            }
-
-            plan.mirror_extras.push(MirrorExtraAction {
-                relative_path: norm_rel.as_str().to_string(),
-                host_path: local_entry.host_path.clone(),
-                size_bytes: local_entry.size_bytes,
-            });
-        }
+        let (extras, protected) = plan_mirror_extras(manifest, local);
+        plan.mirror_extras = extras;
+        plan.protected_unreadable_prefixes = protected;
     }
 
     plan
+}
+
+/// Computes extra host files eligible for quarantine/deletion under [`BackupMode::ExactMirror`],
+/// strictly protecting any local path living beneath an unreadable remote prefix.
+///
+/// Must only be invoked after the complete remote manifest across all roots has finished scanning.
+pub fn plan_mirror_extras(
+    manifest: &RemoteTreeManifest,
+    local: &LocalTreeIndex,
+) -> (Vec<MirrorExtraAction>, Vec<RemotePath>) {
+    let remote_keys: BTreeSet<NormalizedRelPath> = manifest
+        .files
+        .iter()
+        .map(|f| f.path.to_normalized_rel())
+        .collect();
+
+    let unreadable_prefixes: Vec<RemotePath> =
+        manifest.skipped.iter().map(|s| s.path.clone()).collect();
+    let mut extras = Vec::new();
+
+    for (norm_rel, local_entry) in &local.files {
+        if remote_keys.contains(norm_rel) {
+            continue;
+        }
+        let as_remote = RemotePath::parse(format!("/{}", norm_rel.as_str())).ok();
+        let is_protected = as_remote.as_ref().is_some_and(|rp| {
+            unreadable_prefixes
+                .iter()
+                .any(|prefix| rp.starts_with_path(prefix))
+        });
+        if is_protected {
+            continue;
+        }
+
+        extras.push(MirrorExtraAction {
+            relative_path: norm_rel.as_str().to_string(),
+            host_path: local_entry.host_path.clone(),
+            size_bytes: local_entry.size_bytes,
+        });
+    }
+
+    (extras, unreadable_prefixes)
 }
 
 fn mark_self_and_ancestors(set: &mut BTreeSet<RemotePath>, path: &RemotePath) {

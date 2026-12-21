@@ -41,20 +41,60 @@ pub enum CoreEvent {
         /// Bytes discovered so far.
         bytes_discovered: u64,
     },
-    /// Backup or download transfer progress.
+    /// Backup, copy, or upload transfer progress.
     TransferProgress {
         /// Associated run identifier, when available.
         run_id: Option<RunId>,
         /// Active file or directory path being transferred.
         current_item: String,
-        /// Completed item count.
+        /// Completed item count transferred in this run.
         completed_files: u64,
-        /// Planned item count (`0` when indeterminate).
+        /// Planned item count to transfer (`0` when indeterminate).
         total_files: u64,
-        /// Completed byte count.
+        /// Completed byte count transferred in this run.
         completed_bytes: u64,
-        /// Planned byte count (`0` when indeterminate).
+        /// Planned byte count to transfer (`0` when indeterminate).
         total_bytes: u64,
+        /// `true` while concurrent background scanning is still discovering more files/bytes.
+        #[serde(default)]
+        scanning_active: bool,
+        /// Unchanged files skipped incrementally so far.
+        #[serde(default)]
+        skipped_unchanged_files: u64,
+        /// Unchanged bytes skipped incrementally so far.
+        #[serde(default)]
+        skipped_unchanged_bytes: u64,
+    },
+    /// Per-directory or per-item queue state update for live directory-by-directory observability.
+    QueueItemUpdated {
+        /// Associated run identifier, when part of a persisted run.
+        run_id: Option<RunId>,
+        /// Stable item identifier (canonical remote or host path).
+        item_id: String,
+        /// Human-readable short display name (e.g., `"DCIM"`, `"Download"`, `"Android"`).
+        label: String,
+        /// Lifecycle state (`"pending"`, `"scanning"`, `"transferring"`, `"completed"`, `"completed_with_skips"`, `"skipped_unchanged"`, `"failed"`).
+        status: String,
+        /// Completed files inside this queue item.
+        completed_files: u64,
+        /// Total files to transfer inside this queue item (`0` while scanning/unknown).
+        total_files: u64,
+        /// Completed bytes inside this queue item.
+        completed_bytes: u64,
+        /// Total bytes to transfer inside this queue item (`0` while scanning/unknown).
+        total_bytes: u64,
+        /// Unchanged files skipped incrementally inside this item.
+        #[serde(default)]
+        skipped_unchanged_files: u64,
+        /// Unchanged bytes skipped incrementally inside this item.
+        #[serde(default)]
+        skipped_unchanged_bytes: u64,
+        /// Non-fatal permission/read errors skipped inside this item.
+        #[serde(default)]
+        error_skips: u64,
+        /// Active file path inside this item while transferring.
+        #[serde(default)]
+        current_file: Option<String>,
     },
     /// Non-fatal skipped path recorded transparently during scan or transfer.
     ItemSkipped {

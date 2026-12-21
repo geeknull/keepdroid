@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Clock,
   ExternalLink,
+  Folder,
   Loader2,
   Square,
   X,
@@ -18,6 +20,122 @@ import type { CoreEvent } from "../types/droidark";
 
 export type ActiveTaskKind = "backup" | "download" | "upload";
 export type ActiveTaskStatus = "running" | "succeeded" | "warnings" | "cancelled" | "failed";
+
+export interface QueueItemState {
+  item_id: string;
+  label: string;
+  status: string;
+  completed_files: number;
+  total_files: number;
+  completed_bytes: number;
+  total_bytes: number;
+  skipped_unchanged_files: number;
+  skipped_unchanged_bytes: number;
+  error_skips: number;
+  current_file: string | null;
+}
+
+export interface LiveTelemetry {
+  latestStage: Extract<CoreEvent, { kind: "stage_changed" }> | null;
+  latestScan: Extract<CoreEvent, { kind: "scan_progress" }> | null;
+  latestProgress: Extract<CoreEvent, { kind: "transfer_progress" }> | null;
+  queue: QueueItemState[];
+  logs: Extract<CoreEvent, { kind: "stage_changed" | "log" }>[];
+  skipped: Extract<CoreEvent, { kind: "item_skipped" }>[];
+  skippedTotalCount: number;
+  lastByteAdvanceAtMs: number;
+  completedQueueTicks: number;
+}
+
+export function createEmptyTelemetry(): LiveTelemetry {
+  return {
+    latestStage: null,
+    latestScan: null,
+    latestProgress: null,
+    queue: [],
+    logs: [],
+    skipped: [],
+    skippedTotalCount: 0,
+    lastByteAdvanceAtMs: Date.now(),
+    completedQueueTicks: 0,
+  };
+}
+
+export function reduceTelemetry(prev: LiveTelemetry, ev: CoreEvent): LiveTelemetry {
+  const now = Date.now();
+  switch (ev.kind) {
+    case "stage_changed":
+      return {
+        ...prev,
+        latestStage: ev,
+        logs: [...prev.logs.slice(-199), ev],
+        lastByteAdvanceAtMs: now,
+      };
+    case "scan_progress":
+      return {
+        ...prev,
+        latestScan: ev,
+        lastByteAdvanceAtMs: now,
+      };
+    case "transfer_progress": {
+      const advanced =
+        !prev.latestProgress ||
+        ev.completed_bytes > prev.latestProgress.completed_bytes ||
+        ev.completed_files > prev.latestProgress.completed_files ||
+        ev.current_item !== prev.latestProgress.current_item;
+      return {
+        ...prev,
+        latestProgress: ev,
+        lastByteAdvanceAtMs: advanced ? now : prev.lastByteAdvanceAtMs,
+      };
+    }
+    case "queue_item_updated": {
+      const nextItem: QueueItemState = {
+        item_id: ev.item_id,
+        label: ev.label,
+        status: ev.status,
+        completed_files: ev.completed_files,
+        total_files: ev.total_files,
+        completed_bytes: ev.completed_bytes,
+        total_bytes: ev.total_bytes,
+        skipped_unchanged_files: ev.skipped_unchanged_files ?? 0,
+        skipped_unchanged_bytes: ev.skipped_unchanged_bytes ?? 0,
+        error_skips: ev.error_skips ?? 0,
+        current_file: ev.current_file ?? null,
+      };
+      const idx = prev.queue.findIndex((q) => q.item_id === ev.item_id);
+      const prevStatus = idx >= 0 ? prev.queue[idx]?.status : undefined;
+      const nextQueue =
+        idx >= 0
+          ? prev.queue.map((q, i) => (i === idx ? nextItem : q))
+          : [...prev.queue, nextItem];
+      const justFinished =
+        prevStatus !== ev.status &&
+        (ev.status === "completed" ||
+          ev.status === "completed_with_skips" ||
+          ev.status === "skipped_unchanged");
+      return {
+        ...prev,
+        queue: nextQueue,
+        lastByteAdvanceAtMs: now,
+        completedQueueTicks: justFinished
+          ? prev.completedQueueTicks + 1
+          : prev.completedQueueTicks,
+      };
+    }
+    case "item_skipped":
+      return {
+        ...prev,
+        skipped: [...prev.skipped.slice(-299), ev],
+        skippedTotalCount: prev.skippedTotalCount + 1,
+      };
+    case "log":
+      return {
+        ...prev,
+        logs: [...prev.logs.slice(-199), ev],
+      };
+  }
+}
 
 export interface ActivitySession {
   kind: ActiveTaskKind;
@@ -33,7 +151,7 @@ export interface ActivitySession {
 
 interface TransferActivityBarProps {
   session: ActivitySession;
-  events: CoreEvent[];
+  telemetry: LiveTelemetry;
   onCancel: () => void;
   onDismiss: () => void;
   onOpenReport: (runId: string) => void;
@@ -52,44 +170,24 @@ function formatClock(totalSeconds: number): string {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
-function stageOrderIndex(kind: ActiveTaskKind, stage: string | undefined): number {
-  if (kind === "backup") {
-    switch (stage) {
-      case "scanning":
-        return 0;
-      case "planning":
-        return 1;
-      case "transferring":
-      case "mirroring":
-      case "exporting_apps":
-        return 2;
-      case "verifying":
-        return 3;
-      default:
-        return 0;
-    }
-  }
-  if (kind === "download") {
-    return stage === "scanning" ? 0 : 1;
-  }
-  return 0;
-}
-
 export function TransferActivityBar({
   session,
-  events,
+  telemetry,
   onCancel,
   onDismiss,
   onOpenReport,
   t,
 }: TransferActivityBarProps) {
-  const [expanded, setExpanded] = useState(false);
-  const [detailTab, setDetailTab] = useState<"logs" | "skipped">("logs");
+  const [expanded, setExpanded] = useState(true);
+  const [detailTab, setDetailTab] = useState<"queue" | "logs" | "skipped">("queue");
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [cancelling, setCancelling] = useState(false);
+  const activeRowRef = useRef<HTMLLIElement | null>(null);
 
   useEffect(() => {
     setCancelling(false);
+    setExpanded(true);
+    setDetailTab("queue");
   }, [session.startedAtMs]);
 
   useEffect(() => {
@@ -102,71 +200,43 @@ export function TransferActivityBar({
     };
   }, [session.status]);
 
-  const latestStage = useMemo((): Extract<CoreEvent, { kind: "stage_changed" }> | null => {
-    for (let i = events.length - 1; i >= 0; i -= 1) {
-      const ev = events[i];
-      if (ev?.kind === "stage_changed") return ev;
-    }
-    return null;
-  }, [events]);
+  const { latestStage, latestScan, latestProgress, queue, logs, skipped, skippedTotalCount } =
+    telemetry;
 
-  const latestScan = useMemo((): Extract<CoreEvent, { kind: "scan_progress" }> | null => {
-    for (let i = events.length - 1; i >= 0; i -= 1) {
-      const ev = events[i];
-      if (ev?.kind === "scan_progress") return ev;
-    }
-    return null;
-  }, [events]);
-
-  const latestProgress = useMemo((): Extract<CoreEvent, { kind: "transfer_progress" }> | null => {
-    for (let i = events.length - 1; i >= 0; i -= 1) {
-      const ev = events[i];
-      if (ev?.kind === "transfer_progress") return ev;
-    }
-    return null;
-  }, [events]);
-
-  const skippedEvents = useMemo(
+  const activeQueueId = useMemo(
     () =>
-      events.filter(
-        (e): e is Extract<CoreEvent, { kind: "item_skipped" }> => e.kind === "item_skipped",
-      ),
-    [events],
+      queue.find((q) => q.status === "transferring")?.item_id ??
+      queue.find((q) => q.status === "scanning")?.item_id ??
+      null,
+    [queue],
   );
 
-  const logEntries = useMemo(
-    () =>
-      events.filter(
-        (
-          e,
-        ): e is Extract<CoreEvent, { kind: "stage_changed" | "log" }> =>
-          e.kind === "stage_changed" || e.kind === "log",
-      ),
-    [events],
-  );
+  useEffect(() => {
+    if (expanded && detailTab === "queue" && activeRowRef.current) {
+      activeRowRef.current.scrollIntoView({ block: "nearest" });
+    }
+  }, [activeQueueId, expanded, detailTab]);
+
+  const scanningActive =
+    session.status === "running" &&
+    (latestProgress?.scanning_active === true ||
+      (latestStage?.stage === "scanning" && !latestProgress));
 
   const steps: StepDef[] = useMemo(() => {
     if (session.kind === "backup") {
       return [
         { id: "scanning", label: t.actStepScan },
-        { id: "planning", label: t.actStepPlan },
         { id: "transferring", label: t.actStepCopy },
         { id: "verifying", label: t.actStepVerify },
       ];
     }
     if (session.kind === "download") {
-      return [
-        { id: "scanning", label: t.actStepPrepare },
-        { id: "copying", label: t.actStepCopy },
-      ];
+      return [{ id: "copying", label: t.actStepCopy }];
     }
     return [{ id: "uploading", label: t.actStepUpload }];
   }, [session.kind, t]);
 
-  const currentStepIdx =
-    session.status === "succeeded" || session.status === "warnings"
-      ? steps.length
-      : stageOrderIndex(session.kind, latestStage?.stage);
+  const isVerifying = session.status === "running" && latestStage?.stage === "verifying";
 
   const elapsedSecs = Math.max(
     0.2,
@@ -177,25 +247,50 @@ export function TransferActivityBar({
   const totalBytes = latestProgress?.total_bytes ?? 0;
   const completedFiles = latestProgress?.completed_files ?? 0;
   const totalFiles = latestProgress?.total_files ?? 0;
+  const unchangedBytes = latestProgress?.skipped_unchanged_bytes ?? 0;
+  const unchangedFiles = latestProgress?.skipped_unchanged_files ?? 0;
 
-  let percent: number | null = null;
+  // Never display a backwards-jumping global percentage while background scanning is still adding
+  // newly discovered folders; once `scanningActive` is false, lock onto exact byte ratio.
+  let globalPercent: number | null = null;
   if (session.status === "succeeded" || session.status === "warnings") {
-    percent = 100;
-  } else if (totalBytes > 0) {
-    percent = Math.min(99, Math.round((completedBytes / totalBytes) * 100));
-  } else if (totalFiles > 0) {
-    percent = Math.min(99, Math.round((completedFiles / totalFiles) * 100));
+    globalPercent = 100;
+  } else if (!scanningActive) {
+    if (totalBytes > 0) {
+      globalPercent = Math.min(99, Math.round((completedBytes / totalBytes) * 100));
+    } else if (totalFiles > 0) {
+      globalPercent = Math.min(99, Math.round((completedFiles / totalFiles) * 100));
+    }
   }
 
   const speedBps = completedBytes > 0 ? completedBytes / elapsedSecs : 0;
   const remainingSecs =
-    session.status === "running" && speedBps > 1024 && totalBytes > completedBytes && (percent ?? 0) >= 2
+    session.status === "running" &&
+    !scanningActive &&
+    speedBps > 1024 &&
+    totalBytes > completedBytes &&
+    (globalPercent ?? 0) >= 2
       ? (totalBytes - completedBytes) / speedBps
       : null;
 
+  const idleSecs = Math.floor(Math.max(0, nowMs - telemetry.lastByteAdvanceAtMs) / 1000);
+  const showStallNotice = session.status === "running" && !isVerifying && idleSecs >= 8;
+
+  const doneQueueCount = queue.filter(
+    (q) =>
+      q.status === "completed" ||
+      q.status === "completed_with_skips" ||
+      q.status === "skipped_unchanged",
+  ).length;
+
+  const stageMessage = latestStage?.message ?? session.title;
   const activeHeadline =
     session.status === "running"
-      ? latestStage?.message ?? session.title
+      ? isVerifying
+        ? stageMessage
+        : scanningActive
+          ? `${stageMessage} · ${t.actStillScanning}`
+          : stageMessage
       : session.status === "failed"
         ? session.errorText ?? t.actStatusFailed
         : session.status === "cancelled"
@@ -204,9 +299,11 @@ export function TransferActivityBar({
 
   const currentItemDisplay =
     session.status === "running"
-      ? latestStage?.stage === "scanning" && latestScan
-        ? `${latestScan.current_path} (${latestScan.files_discovered} ${t.actFilesUnit} · ${formatBytes(latestScan.bytes_discovered)})`
-        : latestProgress?.current_item ?? session.targetPath
+      ? latestProgress?.current_item && latestProgress.current_item.length > 0
+        ? latestProgress.current_item
+        : latestScan
+          ? `${latestScan.current_path} (${latestScan.files_discovered} ${t.actFilesUnit})`
+          : session.targetPath
       : session.targetPath;
 
   const statusColorClass =
@@ -246,11 +343,24 @@ export function TransferActivityBar({
 
             <span className="truncate text-[13px] font-semibold">{session.title}</span>
 
-            {/* Pipeline Steps */}
+            {/* Concurrent Pipeline Step Pills */}
             <div className="hidden items-center gap-1 text-xs md:flex">
               {steps.map((step, idx) => {
-                const done = idx < currentStepIdx;
-                const active = idx === currentStepIdx && session.status === "running";
+                const isBackupFinished =
+                  session.status === "succeeded" || session.status === "warnings";
+                const done =
+                  isBackupFinished ||
+                  (step.id === "scanning" && !scanningActive && session.status === "running") ||
+                  (step.id === "transferring" && isVerifying);
+                const active =
+                  session.status === "running" &&
+                  !done &&
+                  ((step.id === "scanning" && scanningActive) ||
+                    ((step.id === "transferring" ||
+                      step.id === "copying" ||
+                      step.id === "uploading") &&
+                      !isVerifying) ||
+                    (step.id === "verifying" && isVerifying));
                 return (
                   <span key={step.id} className="flex items-center gap-1">
                     {idx > 0 && <span style={{ color: "var(--text-muted)" }}>›</span>}
@@ -272,35 +382,52 @@ export function TransferActivityBar({
             </div>
           </div>
 
-          {/* Right: Live Metrics + Controls */}
-          <div className="flex shrink-0 items-center gap-3 text-xs tabular-nums">
-            {percent !== null && (
+          {/* Right: Byte-First Live Metrics + Controls */}
+          <div className="flex shrink-0 flex-wrap items-center gap-3 text-xs tabular-nums">
+            {globalPercent !== null ? (
               <span className="font-semibold" style={{ color: "var(--text-primary)" }}>
-                {percent}%
+                {globalPercent}%
               </span>
+            ) : (
+              scanningActive && (
+                <span className="rounded bg-[var(--accent-soft)] px-1.5 py-0.5 font-medium text-[var(--accent-text)]">
+                  {t.actStillScanning}
+                </span>
+              )
             )}
-            {totalFiles > 0 && (
-              <span style={{ color: "var(--text-secondary)" }}>
-                {completedFiles}/{totalFiles} {t.actFilesUnit}
-              </span>
-            )}
+
             {(completedBytes > 0 || totalBytes > 0) && (
               <span style={{ color: "var(--text-secondary)" }}>
-                {formatBytes(completedBytes)}
-                {totalBytes > 0 ? ` / ${formatBytes(totalBytes)}` : ""}
+                {formatBytes(completedBytes)} /{" "}
+                {scanningActive ? `${t.actDiscoveredPrefix} ${formatBytes(totalBytes)}+` : formatBytes(totalBytes)}
               </span>
             )}
-            {speedBps > 512 && session.status === "running" && (
+
+            {totalFiles > 0 && (
+              <span style={{ color: "var(--text-secondary)" }}>
+                {completedFiles}/{totalFiles}
+                {scanningActive ? "+" : ""} {t.actFilesUnit}
+              </span>
+            )}
+
+            {unchangedFiles > 0 && (
+              <span style={{ color: "var(--text-muted)" }}>
+                {t.actUnchangedSkippedPrefix} {formatBytes(unchangedBytes)} ({unchangedFiles})
+              </span>
+            )}
+
+            {speedBps > 512 && session.status === "running" && !showStallNotice && (
               <span className="font-medium text-[var(--accent-text)]">
                 {formatBytes(Math.round(speedBps))}/s
               </span>
             )}
+
             <span style={{ color: "var(--text-muted)" }}>
               {formatClock(elapsedSecs)}
               {remainingSecs !== null ? ` · ${t.actEtaPrefix} ${formatClock(remainingSecs)}` : ""}
             </span>
 
-            {skippedEvents.length > 0 && (
+            {skippedTotalCount > 0 && (
               <button
                 type="button"
                 onClick={() => {
@@ -309,7 +436,7 @@ export function TransferActivityBar({
                 }}
                 className="rounded bg-amber-500/15 px-1.5 py-0.5 font-medium text-amber-600 hover:bg-amber-500/25 dark:text-amber-400"
               >
-                {t.actSkippedCountPrefix} {skippedEvents.length}
+                {t.actSkippedCountPrefix} {skippedTotalCount}
               </button>
             )}
 
@@ -375,12 +502,12 @@ export function TransferActivityBar({
           </div>
         </div>
 
-        {/* Progress Bar */}
+        {/* Global Progress Bar */}
         <div
           className="h-1.5 w-full overflow-hidden rounded-full"
           style={{ backgroundColor: "var(--bg-subtle)" }}
         >
-          {percent !== null ? (
+          {globalPercent !== null ? (
             <div
               className={`h-full transition-all duration-300 ${
                 session.status === "failed"
@@ -392,44 +519,67 @@ export function TransferActivityBar({
                       : ""
               }`}
               style={{
-                width: `${Math.max(percent, session.status === "running" ? 2 : 100)}%`,
+                width: `${Math.max(globalPercent, session.status === "running" ? 2 : 100)}%`,
                 backgroundColor: session.status === "running" ? "var(--accent)" : undefined,
               }}
             />
           ) : (
             <div
-              className="h-full w-1/3 animate-pulse rounded-full"
+              className="h-full w-2/5 animate-pulse rounded-full"
               style={{ backgroundColor: "var(--accent)" }}
             />
           )}
         </div>
 
-        {/* Live Current Item + Headline */}
-        <div
-          className="flex items-center justify-between gap-4 text-xs"
-          style={{ color: "var(--text-secondary)" }}
-        >
-          <span className="shrink-0 font-medium">{activeHeadline}</span>
-          <span
-            className="min-w-0 truncate font-mono"
-            style={{ color: "var(--text-muted)" }}
-            title={currentItemDisplay}
+        {/* Live Current File Line or Heartbeat Stall Alert */}
+        {showStallNotice ? (
+          <div className="flex items-center justify-between gap-3 rounded bg-amber-500/10 px-2.5 py-1 text-xs text-amber-600 dark:text-amber-400">
+            <span className="flex items-center gap-1.5 font-medium">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+              {t.actStallNotice} {idleSecs} {t.actStallHint}
+            </span>
+            <span className="min-w-0 truncate font-mono opacity-80">{currentItemDisplay}</span>
+          </div>
+        ) : (
+          <div
+            className="flex items-center justify-between gap-4 text-xs"
+            style={{ color: "var(--text-secondary)" }}
           >
-            {currentItemDisplay}
-          </span>
-        </div>
+            <span className="shrink-0 font-medium">{activeHeadline}</span>
+            <span
+              className="min-w-0 truncate font-mono"
+              style={{ color: "var(--text-muted)" }}
+              title={currentItemDisplay}
+            >
+              {currentItemDisplay}
+            </span>
+          </div>
+        )}
       </div>
 
-      {/* Expandable Live Observability Drawer */}
+      {/* Expandable Live Directory Queue / Logs / Skipped Drawer */}
       {expanded && (
         <div
-          className="border-t px-4 py-2.5"
+          className="border-t px-4 py-2"
           style={{
             backgroundColor: "var(--bg-surface)",
             borderColor: "var(--border-hairline)",
           }}
         >
-          <div className="mb-2 flex items-center gap-3 text-xs">
+          <div className="mb-2 flex items-center gap-2 text-xs">
+            <button
+              type="button"
+              onClick={() => {
+                setDetailTab("queue");
+              }}
+              className={`rounded px-2 py-0.5 font-medium ${
+                detailTab === "queue"
+                  ? "bg-[var(--bg-subtle)] text-[var(--text-primary)]"
+                  : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              {t.actTabQueue} ({doneQueueCount}/{queue.length})
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -441,7 +591,7 @@ export function TransferActivityBar({
                   : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
               }`}
             >
-              {t.actTabLogs} ({logEntries.length})
+              {t.actTabLogs} ({logs.length})
             </button>
             <button
               type="button"
@@ -454,17 +604,142 @@ export function TransferActivityBar({
                   : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
               }`}
             >
-              {t.actTabSkipped} ({skippedEvents.length})
+              {t.actTabSkipped} ({skippedTotalCount})
             </button>
           </div>
 
-          <div className="max-h-36 overflow-y-auto font-mono text-xs">
-            {detailTab === "logs" ? (
-              logEntries.length === 0 ? (
-                <div style={{ color: "var(--text-muted)" }}>{t.actNoLogsYet}</div>
+          <div className="max-h-40 overflow-y-auto text-xs">
+            {detailTab === "queue" &&
+              (queue.length === 0 ? (
+                <div className="py-1" style={{ color: "var(--text-muted)" }}>
+                  {t.actNoQueueYet}
+                </div>
               ) : (
-                <ul className="space-y-1">
-                  {logEntries.slice(-40).map((entry, idx) => (
+                <ul className="divide-y divide-[var(--border-hairline)]">
+                  {queue.map((item) => {
+                    const isActive = item.item_id === activeQueueId;
+                    const itemPct =
+                      item.status === "completed" ||
+                      item.status === "completed_with_skips" ||
+                      item.status === "skipped_unchanged"
+                        ? 100
+                        : item.total_bytes > 0
+                          ? Math.min(99, Math.round((item.completed_bytes / item.total_bytes) * 100))
+                          : item.total_files > 0
+                            ? Math.min(
+                                99,
+                                Math.round((item.completed_files / item.total_files) * 100),
+                              )
+                            : null;
+
+                    const statusBadge =
+                      item.status === "transferring"
+                        ? t.actQueueTransferring
+                        : item.status === "scanning"
+                          ? t.actQueueScanning
+                          : item.status === "completed"
+                            ? t.actQueueDone
+                            : item.status === "completed_with_skips"
+                              ? `${t.actQueueWithSkips} (${item.error_skips})`
+                              : item.status === "skipped_unchanged"
+                                ? t.actQueueSkippedUnchanged
+                                : t.actQueuePending;
+
+                    return (
+                      <li
+                        key={item.item_id}
+                        ref={isActive ? activeRowRef : null}
+                        className={`flex items-center justify-between gap-3 py-1.5 ${
+                          isActive ? "bg-[var(--accent-soft)]/50 px-1.5 rounded" : ""
+                        }`}
+                      >
+                        <div className="flex min-w-0 items-center gap-2">
+                          {item.status === "transferring" || item.status === "scanning" ? (
+                            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--accent-text)]" />
+                          ) : item.status === "completed" || item.status === "skipped_unchanged" ? (
+                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                          ) : item.status === "completed_with_skips" ? (
+                            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+                          ) : (
+                            <Clock
+                              className="h-3.5 w-3.5 shrink-0"
+                              style={{ color: "var(--text-muted)" }}
+                            />
+                          )}
+                          <Folder
+                            className="h-3.5 w-3.5 shrink-0"
+                            style={{ color: "var(--text-muted)" }}
+                          />
+                          <span className="shrink-0 font-medium">{item.label}</span>
+                          {item.current_file && item.status === "transferring" && (
+                            <span
+                              className="min-w-0 truncate font-mono"
+                              style={{ color: "var(--text-muted)" }}
+                              title={item.current_file}
+                            >
+                              · {item.current_file.split("/").pop()}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-3 tabular-nums">
+                          {item.total_bytes > 0 && (
+                            <span style={{ color: "var(--text-secondary)" }}>
+                              {formatBytes(item.completed_bytes)} / {formatBytes(item.total_bytes)}
+                            </span>
+                          )}
+                          {item.total_files > 0 && (
+                            <span style={{ color: "var(--text-muted)" }}>
+                              {item.completed_files}/{item.total_files}
+                            </span>
+                          )}
+                          {item.status === "transferring" && itemPct !== null && (
+                            <div className="flex items-center gap-1.5">
+                              <div
+                                className="h-1.5 w-16 overflow-hidden rounded-full"
+                                style={{ backgroundColor: "var(--bg-subtle)" }}
+                              >
+                                <div
+                                  className="h-full transition-all"
+                                  style={{
+                                    width: `${Math.max(itemPct, 4)}%`,
+                                    backgroundColor: "var(--accent)",
+                                  }}
+                                />
+                              </div>
+                              <span className="w-8 text-right font-medium text-[var(--accent-text)]">
+                                {itemPct}%
+                              </span>
+                            </div>
+                          )}
+                          <span
+                            className={`w-20 text-right ${
+                              item.status === "completed" || item.status === "skipped_unchanged"
+                                ? "text-emerald-600 dark:text-emerald-400"
+                                : item.status === "completed_with_skips"
+                                  ? "text-amber-600 dark:text-amber-400"
+                                  : item.status === "transferring" || item.status === "scanning"
+                                    ? "font-medium text-[var(--accent-text)]"
+                                    : "text-[var(--text-muted)]"
+                            }`}
+                          >
+                            {statusBadge}
+                          </span>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ))}
+
+            {detailTab === "logs" &&
+              (logs.length === 0 ? (
+                <div className="py-1 font-mono" style={{ color: "var(--text-muted)" }}>
+                  {t.actNoLogsYet}
+                </div>
+              ) : (
+                <ul className="space-y-1 font-mono">
+                  {logs.slice(-50).map((entry, idx) => (
                     <li
                       key={`${entry.timestamp}-${idx}`}
                       className="flex items-start gap-2 leading-snug"
@@ -486,21 +761,25 @@ export function TransferActivityBar({
                     </li>
                   ))}
                 </ul>
-              )
-            ) : skippedEvents.length === 0 ? (
-              <div style={{ color: "var(--text-muted)" }}>{t.actNoSkippedYet}</div>
-            ) : (
-              <ul className="space-y-1">
-                {skippedEvents.slice(-50).map((s, idx) => (
-                  <li key={`${s.path}-${idx}`} className="flex items-center justify-between gap-3">
-                    <span className="truncate text-amber-600 dark:text-amber-400">{s.path}</span>
-                    <span className="shrink-0" style={{ color: "var(--text-muted)" }}>
-                      {s.reason.kind}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
+              ))}
+
+            {detailTab === "skipped" &&
+              (skipped.length === 0 ? (
+                <div className="py-1 font-mono" style={{ color: "var(--text-muted)" }}>
+                  {t.actNoSkippedYet}
+                </div>
+              ) : (
+                <ul className="space-y-1 font-mono">
+                  {skipped.slice(-80).map((s, idx) => (
+                    <li key={`${s.path}-${idx}`} className="flex items-center justify-between gap-3">
+                      <span className="truncate text-amber-600 dark:text-amber-400">{s.path}</span>
+                      <span className="shrink-0" style={{ color: "var(--text-muted)" }}>
+                        {s.reason.kind}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ))}
           </div>
         </div>
       )}

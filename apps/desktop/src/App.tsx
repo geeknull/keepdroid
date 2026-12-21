@@ -12,12 +12,16 @@ import {
 } from "lucide-react";
 
 import { AdbSetupBanner } from "./components/AdbSetupBanner";
+import {
+  createEmptyTelemetry,
+  reduceTelemetry,
+  type LiveTelemetry,
+} from "./components/TransferActivityBar";
 import { WirelessModal } from "./components/WirelessModal";
 import { getTranslations } from "./i18n/translations";
 import { api } from "./lib/api";
 import type {
   AdbStatus,
-  CoreEvent,
   DeviceInfo,
   DroidArkConfig,
   Locale,
@@ -58,7 +62,7 @@ export default function App() {
   const [selectedSerial, setSelectedSerial] = useState<string>("");
   const [runs, setRuns] = useState<RunRecord[]>([]);
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
-  const [events, setEvents] = useState<CoreEvent[]>([]);
+  const [telemetry, setTelemetry] = useState<LiveTelemetry>(() => createEmptyTelemetry());
   const [wirelessOpen, setWirelessOpen] = useState(false);
   const [refreshingDevices, setRefreshingDevices] = useState(false);
 
@@ -134,7 +138,7 @@ export default function App() {
     let unlisten: (() => void) | undefined;
     api
       .listenCoreEvents((ev) => {
-        setEvents((prev) => [...prev.slice(-150), ev]);
+        setTelemetry((prev) => reduceTelemetry(prev, ev));
       })
       .then((fn) => {
         unlisten = fn;
@@ -357,9 +361,9 @@ export default function App() {
               locale={config.locale}
               defaultIncremental={config.default_incremental_mode}
               defaultVerify={config.default_verify_level}
-              events={events}
-              onClearEvents={() => {
-                setEvents([]);
+              telemetry={telemetry}
+              onClearTelemetry={() => {
+                setTelemetry(createEmptyTelemetry());
               }}
               onBackupFinished={(rec) => {
                 setSelectedRunId(rec.run_id);

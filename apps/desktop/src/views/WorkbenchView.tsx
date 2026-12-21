@@ -30,6 +30,7 @@ import { ActionDialog, type ActionDialogConfig } from "../components/ActionDialo
 import {
   TransferActivityBar,
   type ActivitySession,
+  type LiveTelemetry,
 } from "../components/TransferActivityBar";
 import type { TranslationKeys } from "../i18n/translations";
 import { getAndroidDirectoryTip, isVirtualKernelPath } from "../lib/androidDirGuide";
@@ -38,7 +39,6 @@ import { formatBytes, formatUnixSecs } from "../lib/format";
 import type {
   BackupMode,
   BackupRequest,
-  CoreEvent,
   DeviceInfo,
   FilePreview,
   IncrementalCompareMode,
@@ -59,8 +59,8 @@ interface WorkbenchViewProps {
   locale: Locale;
   defaultIncremental: IncrementalCompareMode;
   defaultVerify: VerifyLevel;
-  events: CoreEvent[];
-  onClearEvents: () => void;
+  telemetry: LiveTelemetry;
+  onClearTelemetry: () => void;
   onBackupFinished: (record: RunRecord) => void;
   onOpenHistoryRun: (runId: string) => void;
   t: TranslationKeys;
@@ -88,8 +88,8 @@ export function WorkbenchView({
   locale,
   defaultIncremental,
   defaultVerify,
-  events,
-  onClearEvents,
+  telemetry,
+  onClearTelemetry,
   onBackupFinished,
   onOpenHistoryRun,
   t,
@@ -146,26 +146,41 @@ export function WorkbenchView({
   const onlineSerial =
     selectedDevice && selectedDevice.state === "online" ? selectedDevice.serial : null;
 
-  const loadLocalDir = useCallback(async (dir: string): Promise<boolean> => {
-    if (!dir) return false;
-    setLocalLoading(true);
-    try {
-      const snap = await api.localListDir(dir);
-      setLocalEntries(snap.entries);
-      setLocalSpace({
-        available: snap.available_bytes,
-        total: snap.total_bytes,
-      });
-      setLocalPath(dir);
-      setLocalChecked([]);
-      return true;
-    } catch (err) {
-      setNotice({ kind: "error", text: errorMessage(err) });
-      return false;
-    } finally {
-      setLocalLoading(false);
-    }
-  }, []);
+  const loadLocalDir = useCallback(
+    async (dir: string, options?: { silent?: boolean }): Promise<boolean> => {
+      if (!dir) return false;
+      const silent = Boolean(options?.silent);
+      if (!silent) {
+        setLocalLoading(true);
+      }
+      try {
+        const snap = await api.localListDir(dir);
+        setLocalEntries(snap.entries);
+        setLocalSpace({
+          available: snap.available_bytes,
+          total: snap.total_bytes,
+        });
+        setLocalPath(dir);
+        if (silent) {
+          const valid = new Set(snap.entries.map((e) => e.path));
+          setLocalChecked((prev) => prev.filter((p) => valid.has(p)));
+        } else {
+          setLocalChecked([]);
+        }
+        return true;
+      } catch (err) {
+        if (!silent) {
+          setNotice({ kind: "error", text: errorMessage(err) });
+        }
+        return false;
+      } finally {
+        if (!silent) {
+          setLocalLoading(false);
+        }
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     api
@@ -183,24 +198,83 @@ export function WorkbenchView({
   }, [loadLocalDir]);
 
   const loadPhoneDir = useCallback(
-    async (dir: string): Promise<void> => {
+    async (dir: string, options?: { silent?: boolean }): Promise<void> => {
       if (!onlineSerial) return;
-      setPhoneLoading(true);
-      setPhoneSearchActive(false);
-      setNotice(null);
+      const silent = Boolean(options?.silent);
+      if (!silent) {
+        setPhoneLoading(true);
+        setPhoneSearchActive(false);
+        setNotice(null);
+      }
       try {
         const list = await api.filesListDir(onlineSerial, dir);
         setPhoneEntries(list);
         setPhonePath(dir);
-        setPhoneChecked([]);
+        if (silent) {
+          const valid = new Set(list.map((e) => e.path));
+          setPhoneChecked((prev) => prev.filter((p) => valid.has(p)));
+        } else {
+          setPhoneChecked([]);
+        }
       } catch (err) {
-        setNotice({ kind: "error", text: errorMessage(err) });
+        if (!silent) {
+          setNotice({ kind: "error", text: errorMessage(err) });
+        }
       } finally {
-        setPhoneLoading(false);
+        if (!silent) {
+          setPhoneLoading(false);
+        }
       }
     },
     [onlineSerial],
   );
+
+  // Silent auto-refresh of the destination pane while backup/download/upload is running,
+  // plus automatic right-pane refresh whenever the app regains window focus.
+  useEffect(() => {
+    if (!localPath) return;
+    const onFocus = (): void => {
+      void loadLocalDir(localPath, { silent: true });
+    };
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [localPath, loadLocalDir]);
+
+  useEffect(() => {
+    if (activity?.status !== "running") return;
+    if (activity.kind === "download" || activity.kind === "backup") {
+      if (!localPath) return;
+      const id = window.setInterval(() => {
+        void loadLocalDir(localPath, { silent: true });
+      }, 2000);
+      return () => {
+        window.clearInterval(id);
+      };
+    }
+    return undefined;
+  }, [activity?.status, activity?.kind, localPath, loadLocalDir]);
+
+  useEffect(() => {
+    if (telemetry.completedQueueTicks === 0 || activity?.status !== "running") return;
+    if (activity.kind === "download" || activity.kind === "backup") {
+      if (localPath) {
+        void loadLocalDir(localPath, { silent: true });
+      }
+    } else if (onlineSerial) {
+      void loadPhoneDir(phonePath, { silent: true });
+    }
+  }, [
+    telemetry.completedQueueTicks,
+    activity?.status,
+    activity?.kind,
+    localPath,
+    phonePath,
+    onlineSerial,
+    loadLocalDir,
+    loadPhoneDir,
+  ]);
 
   useEffect(() => {
     if (!onlineSerial) {
@@ -275,7 +349,7 @@ export function WorkbenchView({
 
     setBusyMode("transfer");
     setNotice(null);
-    onClearEvents();
+    onClearTelemetry();
     const startedAtMs = Date.now();
     setActivity({
       kind: "download",
@@ -341,7 +415,7 @@ export function WorkbenchView({
 
     setBusyMode("transfer");
     setNotice(null);
-    onClearEvents();
+    onClearTelemetry();
     const startedAtMs = Date.now();
     setActivity({
       kind: "upload",
@@ -402,7 +476,7 @@ export function WorkbenchView({
     setOptionsOpen(false);
     setBusyMode("backup");
     setNotice(null);
-    onClearEvents();
+    onClearTelemetry();
     const startedAtMs = Date.now();
     const modeLabel =
       modeChoice === "snapshot"
@@ -1890,7 +1964,7 @@ export function WorkbenchView({
       {activity && (
         <TransferActivityBar
           session={activity}
-          events={events}
+          telemetry={telemetry}
           onCancel={() => {
             void api.cancelActiveOperation();
           }}
