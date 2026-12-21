@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Instant;
 
-use chrono::Utc;
+use chrono::{Local, Utc};
 use tokio::sync::mpsc;
 
 use crate::adb::backend::DeviceBackend;
@@ -43,12 +43,12 @@ pub fn resolve_backup_destination(mode: &BackupMode, device: &DeviceInfo) -> Cor
             let name = folder_name.clone().unwrap_or_else(|| {
                 let device_slug =
                     sanitize_slug(device.model.as_deref().unwrap_or(device.serial.as_str()));
-                let date = Utc::now().format("%Y-%m-%d");
+                let date = Local::now().format("%Y-%m-%d");
                 format!("{device_slug}-{date}")
             });
             let mut candidate = dest_root.join(&name);
             if candidate.exists() {
-                let ts = Utc::now().format("%H%M%S");
+                let ts = Local::now().format("%H%M%S");
                 candidate = dest_root.join(format!("{name}-{ts}"));
             }
             Ok(candidate)

@@ -91,9 +91,15 @@ pub struct BackupPlan {
     pub protected_unreadable_prefixes: Vec<RemotePath>,
 }
 
-/// Returns `true` for OS-generated host metadata noise ignored during comparison and verification.
+/// Returns `true` for OS-generated host metadata noise ignored only when absent from the device.
 pub fn is_host_metadata_noise(file_name: &str) -> bool {
     matches!(file_name, ".DS_Store" | "Thumbs.db" | "desktop.ini") || file_name.starts_with("._")
+}
+
+/// Returns `true` when the basename of `rel_path` matches OS-generated host metadata noise.
+pub fn is_host_metadata_noise_path(rel_path: &str) -> bool {
+    let file_name = rel_path.rsplit('/').next().unwrap_or(rel_path);
+    is_host_metadata_noise(file_name)
 }
 
 /// Returns `true` if a relative path resides inside DroidArk's reserved metadata or quarantine dirs.
@@ -167,11 +173,9 @@ pub fn index_local_backup_dir(
             continue;
         }
 
-        let file_name = entry.file_name().to_string_lossy();
-        if is_host_metadata_noise(&file_name) {
-            continue;
-        }
-
+        // Retain `._*` and `.DS_Store` files in the local index because Android apps often unpack
+        // macOS-authored zip bundles onto the device; host-only OS noise is filtered later only
+        // when evaluating local-only extras in `plan_mirror_extras` and `reconcile_verification`.
         let Ok(meta) = entry.metadata() else {
             continue;
         };
@@ -437,6 +441,9 @@ pub fn plan_mirror_extras(
 
     for (norm_rel, local_entry) in &local.files {
         if remote_keys.contains(norm_rel) {
+            continue;
+        }
+        if is_host_metadata_noise_path(norm_rel.as_str()) {
             continue;
         }
         let as_remote = RemotePath::parse(format!("/{}", norm_rel.as_str())).ok();

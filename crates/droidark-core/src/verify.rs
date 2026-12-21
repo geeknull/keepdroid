@@ -16,7 +16,9 @@ use crate::cancel::CancelToken;
 use crate::error::{CoreError, CoreResult};
 use crate::events::{CoreEvent, EventSink};
 use crate::history::HistoryStore;
-use crate::planner::{index_local_backup_dir, is_reserved_droidark_path, LocalTreeIndex};
+use crate::planner::{
+    index_local_backup_dir, is_host_metadata_noise_path, is_reserved_droidark_path, LocalTreeIndex,
+};
 use crate::scanner::{dedup_excluded, dedup_skipped, scan_device};
 use crate::types::{
     CaseCollisionRecord, ChecksumAlgorithm, ChecksumMismatch, DeviceInfo, MtimeDrift,
@@ -156,8 +158,15 @@ pub fn reconcile_verification(
         remote_map.insert(key, (&f.path, f.size_bytes, f.mtime_secs));
     }
 
-    let local_files = local.files.len() as u64;
-    let local_bytes: u64 = local.files.values().map(|f| f.size_bytes).sum();
+    let mut local_files = 0u64;
+    let mut local_bytes = 0u64;
+    for (norm_rel, entry) in &local.files {
+        if !remote_map.contains_key(norm_rel) && is_host_metadata_noise_path(norm_rel.as_str()) {
+            continue;
+        }
+        local_files += 1;
+        local_bytes += entry.size_bytes;
+    }
 
     let mut matched_files = 0u64;
     let mut matched_bytes = 0u64;
@@ -211,7 +220,7 @@ pub fn reconcile_verification(
 
     let mut extra_on_local = Vec::new();
     for norm_rel in local.files.keys() {
-        if !remote_map.contains_key(norm_rel) {
+        if !remote_map.contains_key(norm_rel) && !is_host_metadata_noise_path(norm_rel.as_str()) {
             extra_on_local.push(norm_rel.clone());
         }
     }

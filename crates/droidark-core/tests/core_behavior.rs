@@ -1079,6 +1079,121 @@ async fn streaming_backup_heals_silent_adb_dir_pull_omissions_and_emits_queue_ev
     )));
 }
 
+#[tokio::test]
+async fn remote_appledouble_and_ds_store_files_verify_and_reuse_incrementally_while_host_only_noise_is_ignored(
+) {
+    let fake = FakeDeviceBackend::new();
+    let device = sample_device();
+    fake.add_device(device.clone());
+    // Real files on Android unpacked from macOS-created app resource zips.
+    fake.add_file(
+        "/storage/emulated/0/Android/data/com.example.app/cache/__MACOSX/._icon.png",
+        b"appledouble-bytes".to_vec(),
+        1_700_000_000,
+        true,
+    );
+    fake.add_file(
+        "/storage/emulated/0/Android/data/com.example.app/cache/.DS_Store",
+        b"remote-ds-store".to_vec(),
+        1_700_000_001,
+        true,
+    );
+    fake.add_file(
+        "/storage/emulated/0/DCIM/photo.jpg",
+        b"jpeg-bytes".to_vec(),
+        1_700_000_002,
+        true,
+    );
+
+    let tmp = tempdir().unwrap();
+    let history = HistoryStore::open_at(tmp.path().join("home"));
+    let target = tmp.path().join("archive");
+    let cancel = CancelToken::new();
+
+    let first_req = BackupRequest {
+        serial: device.serial.clone(),
+        scope: ScanScope::AllUserStorage,
+        mode: BackupMode::NewSnapshot {
+            dest_root: tmp.path().to_path_buf(),
+            folder_name: Some("archive".to_string()),
+        },
+        incremental_mode: IncrementalCompareMode::default(),
+        verify_after_backup: true,
+        verify_level: VerifyLevel::FastStrict,
+        export_app_inventory: false,
+        export_apks: false,
+        locale: Locale::EnUs,
+    };
+    let first = run_backup(
+        &fake,
+        &history,
+        &device,
+        &first_req,
+        "cli",
+        &cancel,
+        &NullEventSink,
+    )
+    .await
+    .unwrap();
+    assert_eq!(first.status, RunStatus::Completed);
+    let first_ver = first.verification.as_ref().unwrap();
+    assert_eq!(first_ver.status, VerificationStatus::Passed);
+    assert_eq!(first_ver.matched_files, 3);
+    assert!(first_ver.missing_on_local.is_empty());
+    assert!(first_ver.extra_on_local.is_empty());
+
+    // Drop host-only Finder noise into the archive (not present on Android).
+    fs::write(target.join(".DS_Store"), b"finder-root-noise").unwrap();
+    fs::write(
+        target.join("storage/emulated/0/DCIM/._photo.jpg"),
+        b"finder-sidecar",
+    )
+    .unwrap();
+
+    // Incremental mirror run must reuse all 3 device files (including remote `._icon.png` and
+    // remote `.DS_Store`) and must NOT quarantine or flag host-only Finder noise as extra.
+    let mirror_req = BackupRequest {
+        serial: device.serial.clone(),
+        scope: ScanScope::AllUserStorage,
+        mode: BackupMode::ExactMirror {
+            target_dir: target.clone(),
+            extra_policy: MirrorExtraPolicy::Quarantine,
+        },
+        incremental_mode: IncrementalCompareMode::default(),
+        verify_after_backup: true,
+        verify_level: VerifyLevel::FastStrict,
+        export_app_inventory: false,
+        export_apks: false,
+        locale: Locale::EnUs,
+    };
+    let second = run_backup(
+        &fake,
+        &history,
+        &device,
+        &mirror_req,
+        "cli",
+        &cancel,
+        &NullEventSink,
+    )
+    .await
+    .unwrap();
+    assert_eq!(second.status, RunStatus::Completed);
+    let second_backup = second.backup.as_ref().unwrap();
+    assert_eq!(second_backup.files_copied, 0);
+    assert_eq!(second_backup.files_skipped_unchanged, 3);
+    assert!(second_backup.mirror_actions.is_empty());
+
+    let second_ver = second.verification.as_ref().unwrap();
+    assert_eq!(second_ver.status, VerificationStatus::Passed);
+    assert_eq!(second_ver.remote_files, 3);
+    assert_eq!(second_ver.local_files, 3);
+    assert_eq!(second_ver.matched_files, 3);
+    assert!(second_ver.missing_on_local.is_empty());
+    assert!(second_ver.extra_on_local.is_empty());
+    assert!(target.join(".DS_Store").is_file());
+    assert!(target.join("storage/emulated/0/DCIM/._photo.jpg").is_file());
+}
+
 fn create_zip_with_entry(zip_path: &Path, entry_name: &str, data: &[u8]) {
     let file = File::create(zip_path).unwrap();
     let mut writer = zip::ZipWriter::new(file);
