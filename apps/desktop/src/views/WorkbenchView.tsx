@@ -1144,7 +1144,7 @@ export function WorkbenchView({
                               />
                             )}
                             <span
-                              className={`min-w-0 max-w-[55%] truncate font-medium ${
+                              className={`max-w-[65%] shrink-0 truncate font-medium ${
                                 isLocked
                                   ? "text-amber-600 dark:text-amber-400"
                                   : isKernel
@@ -1166,7 +1166,7 @@ export function WorkbenchView({
                             )}
                             {dirTip && (
                               <span
-                                className="min-w-0 truncate text-xs"
+                                className="min-w-0 flex-1 truncate text-xs"
                                 style={{ color: "var(--text-muted)" }}
                               >
                                 · {dirTip.short}
@@ -1174,7 +1174,7 @@ export function WorkbenchView({
                             )}
                             {!dirTip && entry.symlink_target && (
                               <span
-                                className="min-w-0 truncate font-mono text-xs"
+                                className="min-w-0 flex-1 truncate font-mono text-xs"
                                 style={{ color: "var(--text-muted)" }}
                               >
                                 → {entry.symlink_target}
