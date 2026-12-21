@@ -629,10 +629,20 @@ impl DeviceBackend for AdbCliBackend {
         let mut seen_paths: BTreeSet<RemotePath> = entries.iter().map(|e| e.path.clone()).collect();
         for skip in &skipped {
             if skip.path.parent().as_ref() == Some(path) && seen_paths.insert(skip.path.clone()) {
+                let name = skip.path.file_name().to_string();
+                let looks_like_file = name == "init"
+                    || name.ends_with(".rc")
+                    || name.ends_with(".prop")
+                    || name.ends_with(".img")
+                    || name.ends_with(".conf");
                 entries.push(RemoteDirEntry {
-                    name: skip.path.file_name().to_string(),
+                    name,
                     path: skip.path.clone(),
-                    kind: RemoteEntryKind::Directory,
+                    kind: if looks_like_file {
+                        RemoteEntryKind::File
+                    } else {
+                        RemoteEntryKind::Directory
+                    },
                     size_bytes: 0,
                     mtime_secs: 0,
                     permissions: None,

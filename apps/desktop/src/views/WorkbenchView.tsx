@@ -16,6 +16,7 @@ import {
   HardDrive,
   Laptop,
   Link2,
+  Lock,
   Pencil,
   RefreshCw,
   Search,
@@ -670,9 +671,7 @@ export function WorkbenchView({
             : t.dockBackupAllStorage;
 
   const selectablePhoneEntries = phoneEntries.filter(
-    (entry) =>
-      !(entry.kind === "directory" && entry.accessible === false) &&
-      !isVirtualKernelPath(entry.path),
+    (entry) => entry.accessible !== false && !isVirtualKernelPath(entry.path),
   );
 
   const summaryScopeText =
@@ -1062,8 +1061,7 @@ export function WorkbenchView({
                     const folderMeta = folderScanLookup.get(entry.path);
                     const dirTip = getAndroidDirectoryTip(entry.path, entry.name, locale);
                     const isKernel = isVirtualKernelPath(entry.path);
-                    const isLocked =
-                      !isKernel && entry.kind === "directory" && entry.accessible === false;
+                    const isLocked = !isKernel && entry.accessible === false;
                     const selectable = !isLocked && !isKernel;
 
                     return (
@@ -1128,9 +1126,11 @@ export function WorkbenchView({
                           className="max-w-0 truncate px-2 py-2"
                           title={dirTip?.detail ?? entry.path}
                         >
-                          <div className="flex items-center gap-1.5">
-                            {isLocked ? (
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            {isLocked && entry.kind === "directory" ? (
                               <FolderLock className="h-4 w-4 shrink-0 text-amber-500" />
+                            ) : isLocked ? (
+                              <Lock className="h-4 w-4 shrink-0 text-amber-500" />
                             ) : isKernel ? (
                               <Cpu className="h-4 w-4 shrink-0 text-violet-400" />
                             ) : entry.kind === "directory" ? (
@@ -1144,7 +1144,7 @@ export function WorkbenchView({
                               />
                             )}
                             <span
-                              className={`shrink-0 truncate font-medium ${
+                              className={`min-w-0 max-w-[55%] truncate font-medium ${
                                 isLocked
                                   ? "text-amber-600 dark:text-amber-400"
                                   : isKernel

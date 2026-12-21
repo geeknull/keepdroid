@@ -418,6 +418,19 @@ export function getAndroidDirectoryTip(
     return pickLocale(exactRoot, locale);
   }
 
+  // Root-level Android boot init binary and `.rc` startup scripts (e.g. `/init`, `/init.environ.rc`).
+  if (normalized === "/init" || /^\/init\.[^/]+\.rc$/.test(normalized)) {
+    return locale === "zh-CN"
+      ? {
+          short: "系统启动引导配置",
+          detail: "Android 开机初始化脚本或引导程序，由系统 SELinux 保护，不含用户数据。",
+        }
+      : {
+          short: "Android boot init script",
+          detail: "Android early boot init script or binary protected by SELinux; contains no user data.",
+        };
+  }
+
   // Match paths inside `/storage/emulated/<userId>/<rel>` or `/storage/<uuid>/<rel>`.
   const userMatch = /^\/storage\/(?:emulated\/\d+|[^/]+)\/(.+)$/.exec(normalized);
   const relGroup = userMatch?.[1];
