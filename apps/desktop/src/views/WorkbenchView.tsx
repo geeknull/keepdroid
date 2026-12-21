@@ -24,6 +24,7 @@ import {
   X,
 } from "lucide-react";
 
+import { ActionDialog, type ActionDialogConfig } from "../components/ActionDialog";
 import type { TranslationKeys } from "../i18n/translations";
 import { api, errorMessage } from "../lib/api";
 import { formatBytes, formatUnixSecs } from "../lib/format";
@@ -105,8 +106,13 @@ export function WorkbenchView({
   const [localQuick, setLocalQuick] = useState<LocalQuickPaths | null>(null);
   const [localPath, setLocalPath] = useState("");
   const [localEntries, setLocalEntries] = useState<LocalDirEntry[]>([]);
+  const [localSpace, setLocalSpace] = useState<{
+    available: number | null;
+    total: number | null;
+  }>({ available: null, total: null });
   const [localLoading, setLocalLoading] = useState(false);
   const [localChecked, setLocalChecked] = useState<string[]>([]);
+  const [dialog, setDialog] = useState<ActionDialogConfig | null>(null);
 
   const [modeChoice, setModeChoice] = useState<BackupModeChoice>("snapshot");
   const [optionsOpen, setOptionsOpen] = useState(false);
@@ -132,16 +138,22 @@ export function WorkbenchView({
   const onlineSerial =
     selectedDevice && selectedDevice.state === "online" ? selectedDevice.serial : null;
 
-  const loadLocalDir = useCallback(async (dir: string): Promise<void> => {
-    if (!dir) return;
+  const loadLocalDir = useCallback(async (dir: string): Promise<boolean> => {
+    if (!dir) return false;
     setLocalLoading(true);
     try {
-      const list = await api.localListDir(dir);
-      setLocalEntries(list);
+      const snap = await api.localListDir(dir);
+      setLocalEntries(snap.entries);
+      setLocalSpace({
+        available: snap.available_bytes,
+        total: snap.total_bytes,
+      });
       setLocalPath(dir);
       setLocalChecked([]);
+      return true;
     } catch (err) {
       setNotice({ kind: "error", text: errorMessage(err) });
+      return false;
     } finally {
       setLocalLoading(false);
     }
@@ -150,9 +162,12 @@ export function WorkbenchView({
   useEffect(() => {
     api
       .localQuickPaths()
-      .then((qp) => {
+      .then(async (qp) => {
         setLocalQuick(qp);
-        void loadLocalDir(qp.default_dir);
+        const ok = await loadLocalDir(qp.default_dir);
+        if (!ok && qp.home && qp.home !== qp.default_dir) {
+          await loadLocalDir(qp.home);
+        }
       })
       .catch(() => {
         // Ignore outside Tauri runtime.
@@ -368,68 +383,108 @@ export function WorkbenchView({
     }
   };
 
-  const handlePhoneMkdir = async (): Promise<void> => {
+  const handlePhoneMkdir = (): void => {
     if (!onlineSerial) return;
-    const name = window.prompt(t.promptNewFolder);
-    if (!name || name.trim().length === 0) return;
-    try {
-      await api.filesMkdir(onlineSerial, joinPosix(phonePath, name.trim()));
-      await loadPhoneDir(phonePath);
-    } catch (err) {
-      setNotice({ kind: "error", text: errorMessage(err) });
-    }
+    const serial = onlineSerial;
+    const parent = phonePath;
+    setDialog({
+      kind: "input",
+      title: t.actNewFolder,
+      subtitle: parent,
+      placeholder: t.dialogNewFolderPlaceholder,
+      initialValue: "",
+      confirmLabel: t.dialogCreate,
+      cancelLabel: t.dialogCancel,
+      invalidNameMessage: t.dialogInvalidName,
+      onConfirm: async (name) => {
+        await api.filesMkdir(serial, joinPosix(parent, name));
+        await loadPhoneDir(parent);
+      },
+    });
   };
 
-  const handlePhoneRename = async (entry: RemoteDirEntry): Promise<void> => {
+  const handlePhoneRename = (entry: RemoteDirEntry): void => {
     if (!onlineSerial) return;
-    const next = window.prompt(t.promptRename, entry.name);
-    if (!next || next.trim().length === 0 || next.trim() === entry.name) return;
-    try {
-      const target = joinPosix(parentPosixPath(entry.path), next.trim());
-      await api.filesRename(onlineSerial, entry.path, target);
-      await loadPhoneDir(phonePath);
-    } catch (err) {
-      setNotice({ kind: "error", text: errorMessage(err) });
-    }
+    const serial = onlineSerial;
+    const parent = phonePath;
+    setDialog({
+      kind: "input",
+      title: t.actRename,
+      subtitle: entry.path,
+      placeholder: entry.name,
+      initialValue: entry.name,
+      confirmLabel: t.dialogRename,
+      cancelLabel: t.dialogCancel,
+      invalidNameMessage: t.dialogInvalidName,
+      onConfirm: async (next) => {
+        if (next === entry.name) return;
+        const target = joinPosix(parentPosixPath(entry.path), next);
+        await api.filesRename(serial, entry.path, target);
+        await loadPhoneDir(parent);
+      },
+    });
   };
 
-  const handlePhoneDelete = async (entry: RemoteDirEntry): Promise<void> => {
+  const handlePhoneDelete = (entry: RemoteDirEntry): void => {
     if (!onlineSerial) return;
-    if (!window.confirm(`${t.confirmDeletePhone}\n\n${entry.path}`)) return;
-    try {
-      await api.filesDelete(onlineSerial, entry.path);
-      if (previewEntry?.path === entry.path) {
-        setPreviewEntry(null);
-        setPreviewData(null);
-      }
-      await loadPhoneDir(phonePath);
-    } catch (err) {
-      setNotice({ kind: "error", text: errorMessage(err) });
-    }
+    const serial = onlineSerial;
+    const parent = phonePath;
+    setDialog({
+      kind: "confirm",
+      title: t.dialogDeleteTitle,
+      message: t.confirmDeletePhone,
+      detailPath: entry.path,
+      confirmLabel: t.dialogDelete,
+      cancelLabel: t.dialogCancel,
+      danger: true,
+      onConfirm: async () => {
+        await api.filesDelete(serial, entry.path);
+        if (previewEntry?.path === entry.path) {
+          setPreviewEntry(null);
+          setPreviewData(null);
+        }
+        await loadPhoneDir(parent);
+      },
+    });
   };
 
-  const handleLocalMkdir = async (): Promise<void> => {
+  const handleLocalMkdir = (): void => {
     if (!localPath) return;
-    const name = window.prompt(t.promptNewFolder);
-    if (!name || name.trim().length === 0) return;
-    try {
-      await api.localMkdir(joinPosix(localPath, name.trim()));
-      await loadLocalDir(localPath);
-    } catch (err) {
-      setNotice({ kind: "error", text: errorMessage(err) });
-    }
+    const parent = localPath;
+    setDialog({
+      kind: "input",
+      title: t.actNewFolder,
+      subtitle: parent,
+      placeholder: t.dialogNewFolderPlaceholder,
+      initialValue: "",
+      confirmLabel: t.dialogCreate,
+      cancelLabel: t.dialogCancel,
+      invalidNameMessage: t.dialogInvalidName,
+      onConfirm: async (name) => {
+        await api.localMkdir(joinPosix(parent, name));
+        await loadLocalDir(parent);
+      },
+    });
   };
 
-  const handleLocalRename = async (entry: LocalDirEntry): Promise<void> => {
-    const next = window.prompt(t.promptRename, entry.name);
-    if (!next || next.trim().length === 0 || next.trim() === entry.name) return;
-    try {
-      const target = joinPosix(parentPosixPath(entry.path), next.trim());
-      await api.localRename(entry.path, target);
-      await loadLocalDir(localPath);
-    } catch (err) {
-      setNotice({ kind: "error", text: errorMessage(err) });
-    }
+  const handleLocalRename = (entry: LocalDirEntry): void => {
+    const parent = localPath;
+    setDialog({
+      kind: "input",
+      title: t.actRename,
+      subtitle: entry.path,
+      placeholder: entry.name,
+      initialValue: entry.name,
+      confirmLabel: t.dialogRename,
+      cancelLabel: t.dialogCancel,
+      invalidNameMessage: t.dialogInvalidName,
+      onConfirm: async (next) => {
+        if (next === entry.name) return;
+        const target = joinPosix(parentPosixPath(entry.path), next);
+        await api.localRename(entry.path, target);
+        await loadLocalDir(parent);
+      },
+    });
   };
 
   const handleChooseLocalFolder = async (): Promise<void> => {
@@ -949,7 +1004,9 @@ export function WorkbenchView({
                               <>
                                 <button
                                   type="button"
-                                  onClick={() => handlePhoneRename(entry)}
+                                  onClick={() => {
+                                    handlePhoneRename(entry);
+                                  }}
                                   className="rounded p-1 hover:bg-[var(--bg-hover)]"
                                   title={t.actRename}
                                 >
@@ -957,7 +1014,9 @@ export function WorkbenchView({
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => handlePhoneDelete(entry)}
+                                  onClick={() => {
+                                    handlePhoneDelete(entry);
+                                  }}
                                   className="rounded p-1 text-red-500 hover:bg-red-500/10"
                                   title={t.actDelete}
                                 >
@@ -1064,29 +1123,18 @@ export function WorkbenchView({
               borderColor: "var(--border-hairline)",
             }}
           >
-            <div className="flex min-w-0 items-center gap-2">
+            <div className="flex min-w-0 items-center gap-2 overflow-x-auto">
               <Laptop className="h-4 w-4 shrink-0" style={{ color: "var(--text-secondary)" }} />
-              <span className="text-sm font-semibold">{t.paneComputer}</span>
+              <span className="shrink-0 text-sm font-semibold">{t.paneComputer}</span>
 
-              <div className="flex items-center gap-1 text-[13px]">
-                {localQuick?.documents && (
-                  <button
-                    type="button"
-                    onClick={() => loadLocalDir(localQuick.documents ?? "")}
-                    className={`rounded px-2.5 py-0.5 ${
-                      localPath === localQuick.documents
-                        ? "bg-[var(--bg-subtle)] font-medium text-[var(--text-primary)]"
-                        : "text-[var(--text-muted)] hover:bg-[var(--bg-hover)]"
-                    }`}
-                  >
-                    {t.computerQuickDocs}
-                  </button>
-                )}
+              <div className="flex items-center gap-1 whitespace-nowrap text-[13px]">
                 {localQuick?.desktop && (
                   <button
                     type="button"
-                    onClick={() => loadLocalDir(localQuick.desktop ?? "")}
-                    className={`rounded px-2.5 py-0.5 ${
+                    onClick={() => {
+                      void loadLocalDir(localQuick.desktop ?? "");
+                    }}
+                    className={`rounded px-2 py-0.5 ${
                       localPath === localQuick.desktop
                         ? "bg-[var(--bg-subtle)] font-medium text-[var(--text-primary)]"
                         : "text-[var(--text-muted)] hover:bg-[var(--bg-hover)]"
@@ -1098,8 +1146,10 @@ export function WorkbenchView({
                 {localQuick?.downloads && (
                   <button
                     type="button"
-                    onClick={() => loadLocalDir(localQuick.downloads ?? "")}
-                    className={`rounded px-2.5 py-0.5 ${
+                    onClick={() => {
+                      void loadLocalDir(localQuick.downloads ?? "");
+                    }}
+                    className={`rounded px-2 py-0.5 ${
                       localPath === localQuick.downloads
                         ? "bg-[var(--bg-subtle)] font-medium text-[var(--text-primary)]"
                         : "text-[var(--text-muted)] hover:bg-[var(--bg-hover)]"
@@ -1108,10 +1158,58 @@ export function WorkbenchView({
                     {t.computerQuickDownloads}
                   </button>
                 )}
+                {localQuick?.documents && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void loadLocalDir(localQuick.documents ?? "");
+                    }}
+                    className={`rounded px-2 py-0.5 ${
+                      localPath === localQuick.documents
+                        ? "bg-[var(--bg-subtle)] font-medium text-[var(--text-primary)]"
+                        : "text-[var(--text-muted)] hover:bg-[var(--bg-hover)]"
+                    }`}
+                  >
+                    {t.computerQuickDocs}
+                  </button>
+                )}
+                {localQuick?.home && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void loadLocalDir(localQuick.home ?? "");
+                    }}
+                    className={`rounded px-2 py-0.5 ${
+                      localPath === localQuick.home
+                        ? "bg-[var(--bg-subtle)] font-medium text-[var(--text-primary)]"
+                        : "text-[var(--text-muted)] hover:bg-[var(--bg-hover)]"
+                    }`}
+                  >
+                    {t.computerQuickHome}
+                  </button>
+                )}
+                {localQuick?.volumes.map((vol) => (
+                  <button
+                    key={vol.path}
+                    type="button"
+                    onClick={() => {
+                      void loadLocalDir(vol.path);
+                    }}
+                    className={`flex items-center gap-1 rounded px-2 py-0.5 ${
+                      localPath === vol.path || localPath.startsWith(`${vol.path}/`)
+                        ? "bg-[var(--bg-subtle)] font-medium text-[var(--text-primary)]"
+                        : "text-[var(--text-muted)] hover:bg-[var(--bg-hover)]"
+                    }`}
+                    title={vol.path}
+                  >
+                    <HardDrive className="h-3.5 w-3.5 shrink-0" />
+                    <span>{vol.name}</span>
+                  </button>
+                ))}
                 <button
                   type="button"
                   onClick={handleChooseLocalFolder}
-                  className="rounded px-2.5 py-0.5 text-[var(--accent-text)] hover:bg-[var(--bg-hover)]"
+                  className="rounded px-2 py-0.5 text-[var(--accent-text)] hover:bg-[var(--bg-hover)]"
                 >
                   {t.computerChooseFolder}
                 </button>
@@ -1315,7 +1413,9 @@ export function WorkbenchView({
                         >
                           <button
                             type="button"
-                            onClick={() => handleLocalRename(entry)}
+                            onClick={() => {
+                              handleLocalRename(entry);
+                            }}
                             className="rounded p-1 opacity-0 hover:bg-[var(--bg-hover)] group-hover:opacity-100"
                             title={t.actRename}
                           >
@@ -1332,16 +1432,27 @@ export function WorkbenchView({
 
           {/* Mac Footer */}
           <div
-            className="flex h-8 shrink-0 items-center justify-between border-t px-3.5 text-xs tabular-nums"
+            className="flex h-8 shrink-0 items-center justify-between gap-3 border-t px-3.5 text-xs tabular-nums"
             style={{
               backgroundColor: "var(--bg-window)",
               borderColor: "var(--border-hairline)",
               color: "var(--text-muted)",
             }}
           >
-            <span>
+            <span className="shrink-0">
               {localEntries.length} {t.dockItemsCount}
               {localChecked.length > 0 ? ` · ${t.dockItemsSelected} ${localChecked.length}` : ""}
+              {localSpace.available !== null && (
+                <span
+                  title={
+                    localSpace.total !== null
+                      ? `${formatBytes(localSpace.available)} / ${formatBytes(localSpace.total)}`
+                      : undefined
+                  }
+                >
+                  {` · ${t.computerDiskFree} ${formatBytes(localSpace.available)}`}
+                </span>
+              )}
             </span>
             <span className="truncate font-mono">{localPath}</span>
           </div>
@@ -1747,6 +1858,13 @@ export function WorkbenchView({
           </div>
         )}
       </footer>
+
+      <ActionDialog
+        dialog={dialog}
+        onClose={() => {
+          setDialog(null);
+        }}
+      />
     </div>
   );
 }

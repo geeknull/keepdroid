@@ -100,12 +100,24 @@ export interface LocalDirEntry {
   is_archive: boolean;
 }
 
+export interface LocalVolumeShortcut {
+  name: string;
+  path: string;
+}
+
 export interface LocalQuickPaths {
   default_dir: string;
   home: string | null;
   desktop: string | null;
   documents: string | null;
   downloads: string | null;
+  volumes: LocalVolumeShortcut[];
+}
+
+export interface LocalDirSnapshot {
+  entries: LocalDirEntry[];
+  available_bytes: number | null;
+  total_bytes: number | null;
 }
 
 export type ScanScope =

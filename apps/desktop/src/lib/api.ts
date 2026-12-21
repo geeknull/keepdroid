@@ -12,7 +12,7 @@ import type {
   DroidArkConfig,
   FilePreview,
   InstallOutcome,
-  LocalDirEntry,
+  LocalDirSnapshot,
   LocalQuickPaths,
   Locale,
   QuickStorageRoot,
@@ -135,8 +135,8 @@ export const api = {
   localQuickPaths: (): Promise<LocalQuickPaths> =>
     invoke<LocalQuickPaths>("local_quick_paths"),
 
-  localListDir: (path: string): Promise<LocalDirEntry[]> =>
-    invoke<LocalDirEntry[]>("local_list_dir", { path }),
+  localListDir: (path: string): Promise<LocalDirSnapshot> =>
+    invoke<LocalDirSnapshot>("local_list_dir", { path }),
 
   localMkdir: async (path: string): Promise<void> => {
     await invoke("local_mkdir", { path });

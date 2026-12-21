@@ -93,6 +93,15 @@ pub struct LocalDirEntry {
     pub is_archive: bool,
 }
 
+/// Mounted external disk shortcut exposed in the local pane on macOS.
+#[derive(Clone, Debug, Serialize)]
+pub struct LocalVolumeShortcut {
+    /// Volume display name.
+    pub name: String,
+    /// Full mount path (e.g. `/Volumes/BackupSSD`).
+    pub path: String,
+}
+
 /// Well-known host quick-jump shortcuts for the local pane.
 #[derive(Clone, Debug, Serialize)]
 pub struct LocalQuickPaths {
@@ -106,6 +115,19 @@ pub struct LocalQuickPaths {
     pub documents: Option<String>,
     /// User Downloads directory.
     pub downloads: Option<String>,
+    /// Mounted removable or external volumes (macOS `/Volumes`).
+    pub volumes: Vec<LocalVolumeShortcut>,
+}
+
+/// Snapshot of a local host directory together with volume capacity info.
+#[derive(Clone, Debug, Serialize)]
+pub struct LocalDirSnapshot {
+    /// Sorted visible directory entries.
+    pub entries: Vec<LocalDirEntry>,
+    /// Available space in bytes on the volume containing this directory.
+    pub available_bytes: Option<u64>,
+    /// Total capacity in bytes of the volume containing this directory.
+    pub total_bytes: Option<u64>,
 }
 
 fn open_store() -> Result<ConfigStore, String> {
@@ -510,6 +532,69 @@ async fn files_preview(
         .map_err(|e| e.to_string())
 }
 
+#[cfg(unix)]
+#[allow(clippy::unnecessary_cast)]
+fn query_volume_space(path: &std::path::Path) -> (Option<u64>, Option<u64>) {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+
+    let Ok(c_path) = CString::new(path.as_os_str().as_bytes()) else {
+        return (None, None);
+    };
+    let mut stat: libc::statvfs = unsafe { std::mem::zeroed() };
+    let rc = unsafe { libc::statvfs(c_path.as_ptr(), &mut stat) };
+    if rc != 0 {
+        return (None, None);
+    }
+    let block_size = if stat.f_frsize > 0 {
+        stat.f_frsize as u64
+    } else {
+        stat.f_bsize as u64
+    };
+    let available = (stat.f_bavail as u64).saturating_mul(block_size);
+    let total = (stat.f_blocks as u64).saturating_mul(block_size);
+    (Some(available), Some(total))
+}
+
+#[cfg(not(unix))]
+fn query_volume_space(_path: &std::path::Path) -> (Option<u64>, Option<u64>) {
+    (None, None)
+}
+
+#[cfg(target_os = "macos")]
+fn discover_external_volumes() -> Vec<LocalVolumeShortcut> {
+    let Ok(read) = std::fs::read_dir("/Volumes") else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for entry in read.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name.starts_with('.') {
+            continue;
+        }
+        let path = entry.path();
+        // Skip the root system volume symlink (e.g. `Macintosh HD -> /`).
+        if let Ok(link_target) = std::fs::read_link(&path) {
+            if link_target == std::path::Path::new("/") {
+                continue;
+            }
+        }
+        if path.is_dir() {
+            out.push(LocalVolumeShortcut {
+                name,
+                path: path.to_string_lossy().to_string(),
+            });
+        }
+    }
+    out.sort_by_key(|a| a.name.to_lowercase());
+    out
+}
+
+#[cfg(not(target_os = "macos"))]
+fn discover_external_volumes() -> Vec<LocalVolumeShortcut> {
+    Vec::new()
+}
+
 #[tauri::command]
 async fn local_quick_paths() -> Result<LocalQuickPaths, String> {
     tokio::task::spawn_blocking(|| {
@@ -519,16 +604,17 @@ async fn local_quick_paths() -> Result<LocalQuickPaths, String> {
         let desktop = dirs::desktop_dir().map(|p| p.to_string_lossy().to_string());
         let documents = dirs::document_dir().map(|p| p.to_string_lossy().to_string());
         let downloads = dirs::download_dir().map(|p| p.to_string_lossy().to_string());
+        let volumes = discover_external_volumes();
 
-        // Prefer configured backup dir or home directory (`~`) on startup so macOS TCC does not
-        // pop a Documents/Desktop permission prompt before the window finishes its first paint.
+        // Default to Desktop (or user-configured backup dir) now that directory reads run off the
+        // UI main thread via `spawn_blocking`.
         let default_dir = cfg
             .default_backup_dir
             .filter(|p| p.is_dir())
             .map(|p| p.to_string_lossy().to_string())
+            .or_else(|| desktop.clone().filter(|p| PathBuf::from(p).is_dir()))
             .or_else(|| home.clone())
             .or_else(|| documents.clone())
-            .or_else(|| desktop.clone())
             .unwrap_or_else(|| "/".to_string());
 
         Ok(LocalQuickPaths {
@@ -537,6 +623,7 @@ async fn local_quick_paths() -> Result<LocalQuickPaths, String> {
             desktop,
             documents,
             downloads,
+            volumes,
         })
     })
     .await
@@ -544,12 +631,13 @@ async fn local_quick_paths() -> Result<LocalQuickPaths, String> {
 }
 
 #[tauri::command]
-async fn local_list_dir(path: String) -> Result<Vec<LocalDirEntry>, String> {
+async fn local_list_dir(path: String) -> Result<LocalDirSnapshot, String> {
     tokio::task::spawn_blocking(move || {
         let dir = PathBuf::from(&path);
         if !dir.is_dir() {
             return Err(format!("directory does not exist: {path}"));
         }
+        let (available_bytes, total_bytes) = query_volume_space(&dir);
         let read = std::fs::read_dir(&dir).map_err(|e| e.to_string())?;
         let mut entries = Vec::new();
         for item in read {
@@ -584,7 +672,11 @@ async fn local_list_dir(path: String) -> Result<Vec<LocalDirEntry>, String> {
                 .cmp(&a.is_dir)
                 .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
         });
-        Ok(entries)
+        Ok(LocalDirSnapshot {
+            entries,
+            available_bytes,
+            total_bytes,
+        })
     })
     .await
     .map_err(|e| e.to_string())?
@@ -592,9 +684,15 @@ async fn local_list_dir(path: String) -> Result<Vec<LocalDirEntry>, String> {
 
 #[tauri::command]
 async fn local_mkdir(path: String) -> Result<(), String> {
-    tokio::task::spawn_blocking(move || std::fs::create_dir_all(&path).map_err(|e| e.to_string()))
-        .await
-        .map_err(|e| e.to_string())?
+    tokio::task::spawn_blocking(move || {
+        let target = PathBuf::from(&path);
+        if target.exists() {
+            return Err(format!("already exists: {path}"));
+        }
+        std::fs::create_dir(&target).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

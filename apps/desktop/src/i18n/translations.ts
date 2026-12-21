@@ -50,6 +50,7 @@ const enUS = {
   computerOpenFinder: "Reveal in Finder",
   computerEmptyDir: "Folder is empty",
   computerArchiveTag: "Archive",
+  computerDiskFree: "Free",
 
   colName: "Name",
   colSize: "Size",
@@ -119,6 +120,13 @@ const enUS = {
   promptNewFolder: "Folder name:",
   promptRename: "New name:",
   confirmDeletePhone: "Permanently delete on phone?",
+  dialogCreate: "Create",
+  dialogRename: "Rename",
+  dialogDelete: "Delete",
+  dialogCancel: "Cancel",
+  dialogNewFolderPlaceholder: "New folder name",
+  dialogInvalidName: "Name cannot be empty or contain slashes.",
+  dialogDeleteTitle: "Delete on Phone",
 
   historyTitle: "History",
   historyRefresh: "Refresh",
@@ -226,6 +234,7 @@ const zhCN: TranslationKeys = {
   computerOpenFinder: "在 Finder 中显示",
   computerEmptyDir: "空文件夹",
   computerArchiveTag: "归档",
+  computerDiskFree: "可用",
 
   colName: "名称",
   colSize: "大小",
@@ -295,6 +304,13 @@ const zhCN: TranslationKeys = {
   promptNewFolder: "文件夹名称：",
   promptRename: "新名称：",
   confirmDeletePhone: "确认永久删除手机上的此项？",
+  dialogCreate: "创建",
+  dialogRename: "重命名",
+  dialogDelete: "删除",
+  dialogCancel: "取消",
+  dialogNewFolderPlaceholder: "输入文件夹名称",
+  dialogInvalidName: "名称不能为空，且不能包含斜杠 /。",
+  dialogDeleteTitle: "删除手机项目",
 
   historyTitle: "历史记录",
   historyRefresh: "刷新",
