@@ -1047,12 +1047,18 @@ async fn streaming_backup_heals_silent_adb_dir_pull_omissions_and_emits_queue_ev
             && s.reason == SkipReason::PermissionDenied
     }));
 
-    // Independent verification passes with 0 missing files and transparent logged skip.
+    // Independent verification passes cleanly (green) because the only skipped entry is an
+    // expected non-user system permission boundary (`/system/etc/task_profiles/cgroups_28.json`),
+    // while still recording it transparently in `skipped_on_device`.
     let ver = record.verification.as_ref().unwrap();
-    assert_eq!(ver.status, VerificationStatus::PassedWithSkipped);
+    assert_eq!(ver.status, VerificationStatus::Passed);
     assert!(ver.missing_on_local.is_empty());
     assert_eq!(ver.matched_files, 4);
-    assert_eq!(record.status, RunStatus::CompletedWithWarnings);
+    assert!(ver
+        .skipped_on_device
+        .iter()
+        .all(droidark_core::SkippedEntry::is_expected_system_skip));
+    assert_eq!(record.status, RunStatus::Completed);
 
     // Queue lifecycle transitions and scan completion lock were emitted.
     let events = recorded_events.lock().unwrap();

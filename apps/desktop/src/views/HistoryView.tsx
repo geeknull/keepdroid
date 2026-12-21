@@ -13,6 +13,7 @@ import {
 import type { TranslationKeys } from "../i18n/translations";
 import { api, errorMessage } from "../lib/api";
 import { formatBytes, formatDuration, formatIsoDate } from "../lib/format";
+import { effectiveRunTone, isExpectedSystemSkip } from "../lib/skipClassification";
 import type { DeviceInfo, Locale, RunRecord } from "../types/droidark";
 
 interface HistoryViewProps {
@@ -97,13 +98,13 @@ export function HistoryView({
     }
   };
 
-  const statusIcon = (status: RunRecord["status"]) => {
-    switch (status) {
-      case "completed":
+  const statusIcon = (record: RunRecord) => {
+    switch (effectiveRunTone(record)) {
+      case "ok":
         return <CheckCircle2 className="h-4 w-4 text-emerald-500" />;
-      case "completed_with_warnings":
+      case "warning":
         return <AlertTriangle className="h-4 w-4 text-amber-500" />;
-      case "failed":
+      case "error":
         return <XCircle className="h-4 w-4 text-red-500" />;
       case "cancelled":
         return <AlertTriangle className="h-4 w-4 text-zinc-400" />;
@@ -114,6 +115,13 @@ export function HistoryView({
 
   const skippedItems =
     activeRun?.verification?.skipped_on_device ?? activeRun?.backup?.skipped ?? [];
+  const unexpectedSkippedItems = skippedItems.filter(
+    (sk) => !isExpectedSystemSkip(sk.path, sk.reason),
+  );
+  const expectedSkippedItems = skippedItems.filter((sk) =>
+    isExpectedSystemSkip(sk.path, sk.reason),
+  );
+  const sortedSkippedItems = [...unexpectedSkippedItems, ...expectedSkippedItems];
   const excludedItems =
     activeRun?.verification?.excluded ?? activeRun?.backup?.excluded ?? [];
 
@@ -181,7 +189,7 @@ export function HistoryView({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      {statusIcon(run.status)}
+                      {statusIcon(run)}
                       <span className="font-mono text-[13px] font-medium">{run.run_id}</span>
                     </div>
                     <span
@@ -225,7 +233,7 @@ export function HistoryView({
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    {statusIcon(activeRun.status)}
+                    {statusIcon(activeRun)}
                     <span className="font-mono text-sm font-semibold">{activeRun.run_id}</span>
                     <span className="text-[13px]" style={{ color: "var(--text-muted)" }}>
                       {activeRun.device_model ?? activeRun.device_serial}
@@ -313,7 +321,11 @@ export function HistoryView({
                           [t.historyExtraHost, String(activeRun.verification.extra_on_local.length)],
                           [
                             t.historyDeviceSkips,
-                            String(activeRun.verification.skipped_on_device.length),
+                            skippedItems.length === 0
+                              ? "0"
+                              : unexpectedSkippedItems.length === 0
+                                ? `${skippedItems.length}（${t.historySkipsAllExpected}）`
+                                : `${unexpectedSkippedItems.length} ${t.historySkipsUnexpectedCount} · ${expectedSkippedItems.length} ${t.historySkipsExpectedCount}`,
                           ],
                         ].map(([label, val]) => (
                           <div
@@ -382,21 +394,40 @@ export function HistoryView({
 
                 {tab === "skipped" && (
                   <div className="space-y-1 font-mono text-[13px]">
-                    {skippedItems.length === 0 ? (
+                    {sortedSkippedItems.length === 0 ? (
                       <span style={{ color: "var(--text-muted)" }}>0</span>
                     ) : (
-                      skippedItems.map((sk) => (
-                        <div
-                          key={sk.path}
-                          className="flex items-center justify-between gap-2 border-b py-2"
-                          style={{ borderColor: "var(--border-hairline)" }}
-                        >
-                          <span className="break-all">{sk.path}</span>
-                          <span className="shrink-0 text-xs text-amber-600 dark:text-amber-400">
-                            {sk.reason.kind}
-                          </span>
-                        </div>
-                      ))
+                      sortedSkippedItems.map((sk) => {
+                        const expected = isExpectedSystemSkip(sk.path, sk.reason);
+                        return (
+                          <div
+                            key={sk.path}
+                            className="flex items-center justify-between gap-2 border-b py-2"
+                            style={{ borderColor: "var(--border-hairline)" }}
+                          >
+                            <span
+                              className={`break-all ${
+                                expected
+                                  ? "text-emerald-600 dark:text-emerald-400"
+                                  : "text-amber-600 dark:text-amber-400"
+                              }`}
+                            >
+                              {sk.path}
+                            </span>
+                            <span
+                              className={`shrink-0 rounded px-1.5 py-0.5 font-sans text-xs ${
+                                expected
+                                  ? "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+                                  : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                              }`}
+                            >
+                              {expected
+                                ? t.actSkipTagExpected
+                                : `${t.actSkipTagUnexpected} · ${sk.reason.kind}`}
+                            </span>
+                          </div>
+                        );
+                      })
                     )}
                   </div>
                 )}

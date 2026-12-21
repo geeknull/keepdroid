@@ -36,6 +36,7 @@ import type { TranslationKeys } from "../i18n/translations";
 import { getAndroidDirectoryTip, isVirtualKernelPath } from "../lib/androidDirGuide";
 import { api, errorMessage } from "../lib/api";
 import { formatBytes, formatUnixSecs } from "../lib/format";
+import { isUserStorageContentPath } from "../lib/skipClassification";
 import type {
   BackupMode,
   BackupRequest,
@@ -1064,9 +1065,9 @@ export function WorkbenchView({
                 <span className="h-2 w-2 rounded-full bg-sky-500" />
                 {t.phoneLegendReadable}
               </span>
-              <span className="flex items-center gap-1.5 text-amber-600 dark:text-amber-400">
-                <span className="h-2 w-2 rounded-full bg-amber-500" />
-                {t.phoneLegendLocked}
+              <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
+                <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                {t.phoneLegendLockedExpected}
               </span>
               <span className="flex items-center gap-1.5 text-violet-500 dark:text-violet-300">
                 <span className="h-2 w-2 rounded-full bg-violet-400" />
@@ -1136,6 +1137,8 @@ export function WorkbenchView({
                     const dirTip = getAndroidDirectoryTip(entry.path, entry.name, locale);
                     const isKernel = isVirtualKernelPath(entry.path);
                     const isLocked = !isKernel && entry.accessible === false;
+                    const isExpectedLocked = isLocked && !isUserStorageContentPath(entry.path);
+                    const isUnexpectedLocked = isLocked && isUserStorageContentPath(entry.path);
                     const selectable = !isLocked && !isKernel;
 
                     return (
@@ -1149,7 +1152,7 @@ export function WorkbenchView({
                         onDoubleClick={() => {
                           if (isLocked) {
                             setNotice({
-                              kind: "error",
+                              kind: isExpectedLocked ? "ok" : "error",
                               text: `${t.phoneLockedNotice} ${entry.path}`,
                             });
                             return;
@@ -1163,11 +1166,13 @@ export function WorkbenchView({
                         className={`group cursor-default border-b ${
                           checked
                             ? "bg-[var(--accent-soft)]"
-                            : isLocked
-                              ? "bg-amber-500/[0.04] hover:bg-amber-500/[0.08]"
-                              : isKernel
-                                ? "bg-violet-500/[0.03] hover:bg-violet-500/[0.07]"
-                                : "hover:bg-[var(--bg-hover)]"
+                            : isUnexpectedLocked
+                              ? "bg-amber-500/[0.06] hover:bg-amber-500/[0.1]"
+                              : isExpectedLocked
+                                ? "bg-emerald-500/[0.03] hover:bg-emerald-500/[0.07]"
+                                : isKernel
+                                  ? "bg-violet-500/[0.03] hover:bg-violet-500/[0.07]"
+                                  : "hover:bg-[var(--bg-hover)]"
                         }`}
                         style={{ borderColor: "var(--border-hairline)" }}
                       >
@@ -1187,11 +1192,13 @@ export function WorkbenchView({
                               }
                             }}
                             title={
-                              isLocked
-                                ? t.phoneBadgeLocked
-                                : isKernel
-                                  ? t.phoneBadgeKernel
-                                  : undefined
+                              isUnexpectedLocked
+                                ? t.phoneBadgeLockedUnexpected
+                                : isExpectedLocked
+                                  ? t.phoneBadgeLockedExpected
+                                  : isKernel
+                                    ? t.phoneBadgeKernel
+                                    : undefined
                             }
                             className="h-4 w-4 accent-[var(--accent)] disabled:opacity-25"
                           />
@@ -1202,9 +1209,17 @@ export function WorkbenchView({
                         >
                           <div className="flex min-w-0 items-center gap-1.5">
                             {isLocked && entry.kind === "directory" ? (
-                              <FolderLock className="h-4 w-4 shrink-0 text-amber-500" />
+                              <FolderLock
+                                className={`h-4 w-4 shrink-0 ${
+                                  isUnexpectedLocked ? "text-amber-500" : "text-emerald-500"
+                                }`}
+                              />
                             ) : isLocked ? (
-                              <Lock className="h-4 w-4 shrink-0 text-amber-500" />
+                              <Lock
+                                className={`h-4 w-4 shrink-0 ${
+                                  isUnexpectedLocked ? "text-amber-500" : "text-emerald-500"
+                                }`}
+                              />
                             ) : isKernel ? (
                               <Cpu className="h-4 w-4 shrink-0 text-violet-400" />
                             ) : entry.kind === "directory" ? (
@@ -1219,18 +1234,25 @@ export function WorkbenchView({
                             )}
                             <span
                               className={`max-w-[65%] shrink-0 truncate font-medium ${
-                                isLocked
+                                isUnexpectedLocked
                                   ? "text-amber-600 dark:text-amber-400"
-                                  : isKernel
-                                    ? "text-violet-600 dark:text-violet-300"
-                                    : ""
+                                  : isExpectedLocked
+                                    ? "text-emerald-600 dark:text-emerald-400"
+                                    : isKernel
+                                      ? "text-violet-600 dark:text-violet-300"
+                                      : ""
                               }`}
                             >
                               {phoneSearchActive ? entry.path : entry.name}
                             </span>
-                            {isLocked && (
+                            {isExpectedLocked && (
+                              <span className="shrink-0 rounded bg-emerald-500/12 px-1.5 py-0.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                                {t.phoneBadgeLockedExpected}
+                              </span>
+                            )}
+                            {isUnexpectedLocked && (
                               <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-xs font-medium text-amber-600 dark:text-amber-400">
-                                {t.phoneBadgeLocked}
+                                {t.phoneBadgeLockedUnexpected}
                               </span>
                             )}
                             {isKernel && (

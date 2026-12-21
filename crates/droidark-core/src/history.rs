@@ -262,13 +262,33 @@ pub fn render_markdown_report(record: &RunRecord, locale: Locale) -> String {
         }
 
         if !b.skipped.is_empty() {
-            out.push_str(&format!(
-                "\n### {} ({})\n\n",
-                locale.pick("Skipped Unreadable Paths", "无权限与读取错误跳过清单"),
-                b.skipped.len()
-            ));
-            for s in &b.skipped {
-                out.push_str(&format!("- `{}` ({:?})\n", s.path, s.reason));
+            let (expected, unexpected): (Vec<_>, Vec<_>) =
+                b.skipped.iter().partition(|s| s.is_expected_system_skip());
+            if !unexpected.is_empty() {
+                out.push_str(&format!(
+                    "\n### {} ({})\n\n",
+                    locale.pick(
+                        "Unexpected Skipped Paths (Review Recommended)",
+                        "需关注的异常跳过清单"
+                    ),
+                    unexpected.len()
+                ));
+                for s in &unexpected {
+                    out.push_str(&format!("- `{}` ({:?})\n", s.path, s.reason));
+                }
+            }
+            if !expected.is_empty() {
+                out.push_str(&format!(
+                    "\n### {} ({})\n\n",
+                    locale.pick(
+                        "Expected System Permission Boundaries (Non-User)",
+                        "符合预期的系统权限跳过清单（非用户目录）"
+                    ),
+                    expected.len()
+                ));
+                for s in &expected {
+                    out.push_str(&format!("- `{}` ({:?})\n", s.path, s.reason));
+                }
             }
         }
 

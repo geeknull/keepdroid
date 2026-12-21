@@ -430,6 +430,33 @@ pub struct SkippedEntry {
     pub detail: Option<String>,
 }
 
+/// Returns `true` when `raw` points to a user-storage volume or a file/folder inside one
+/// (e.g., `/storage/emulated/0/...`, `/storage/emulated/999/...`, `/storage/<UUID>/...`).
+///
+/// Wrapper directories such as `/storage`, `/storage/emulated`, and `/storage/self` are NOT
+/// user-storage content paths because Android 11+ intentionally marks `/storage/emulated`
+/// execute-only (`--x`) for non-root shells.
+pub fn is_user_storage_content_path(raw: &str) -> bool {
+    let p = raw.trim_end_matches('/');
+    let Some(rest) = p.strip_prefix("/storage/") else {
+        return false;
+    };
+    !(rest.is_empty() || rest == "emulated" || rest == "self" || rest.starts_with("self/"))
+}
+
+impl SkippedEntry {
+    /// Returns `true` when this skip is an expected non-root Android system permission boundary
+    /// outside user storage (such as `/data`, `/cache`, `/apex`, `/system/bin/*`, or the
+    /// execute-only `/storage/emulated` wrapper).
+    ///
+    /// Permission denials inside user storage (`/storage/emulated/0/...`, external SD cards)
+    /// and all I/O or filename errors return `false` so they surface as warnings for user review.
+    pub fn is_expected_system_skip(&self) -> bool {
+        matches!(self.reason, SkipReason::PermissionDenied)
+            && !is_user_storage_content_path(self.path.as_str())
+    }
+}
+
 /// File entry kind on the Android device.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

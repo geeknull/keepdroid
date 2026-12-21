@@ -120,7 +120,8 @@ pub async fn run_backup(
 
     match execution {
         Ok((summary, verification)) => {
-            let has_warnings = !summary.skipped.is_empty()
+            let has_unexpected_skips = summary.skipped.iter().any(|s| !s.is_expected_system_skip());
+            let has_warnings = has_unexpected_skips
                 || !summary.case_collisions.is_empty()
                 || verification
                     .as_ref()
@@ -417,10 +418,12 @@ where
                     unit_manifest.excluded.push(ex);
                 }
             }
-            let mut unit_scan_skips = 0u64;
+            let mut unit_scan_unexpected_skips = 0u64;
             for sk in raw_part.skipped {
                 if seen_skipped.insert(sk.path.clone()) {
-                    unit_scan_skips += 1;
+                    if !sk.is_expected_system_skip() {
+                        unit_scan_unexpected_skips += 1;
+                    }
                     emit(CoreEvent::ItemSkipped {
                         run_id: Some(run_id.clone()),
                         path: sk.path.clone(),
@@ -524,7 +527,7 @@ where
                 transfer_bytes: unit_transfer_bytes,
                 skipped_unchanged_files: unit_unchanged_files,
                 skipped_unchanged_bytes: unit_unchanged_bytes,
-                scan_skips: unit_scan_skips,
+                scan_skips: unit_scan_unexpected_skips,
             };
 
             if tx.send(scanned).await.is_err() {
@@ -699,7 +702,9 @@ where
                                 reason: reason.clone(),
                                 detail: Some(retry.error_output),
                             };
-                            unit_error_skips += 1;
+                            if !skipped.is_expected_system_skip() {
+                                unit_error_skips += 1;
+                            }
                             emit(CoreEvent::ItemSkipped {
                                 run_id: Some(run_id.clone()),
                                 path: skipped.path.clone(),
@@ -769,7 +774,11 @@ where
                     .await?;
                     isolated_error_dirs += iso.nested_isolated_dirs;
                     fast_dir_streams += iso.nested_fast_streams;
-                    unit_error_skips += iso.skipped.len() as u64;
+                    unit_error_skips += iso
+                        .skipped
+                        .iter()
+                        .filter(|s| !s.is_expected_system_skip())
+                        .count() as u64;
                     transfer_skipped.extend(iso.skipped);
                 }
             }
@@ -840,7 +849,9 @@ where
                         reason: reason.clone(),
                         detail: Some(outcome.error_output),
                     };
-                    unit_error_skips += 1;
+                    if !skipped.is_expected_system_skip() {
+                        unit_error_skips += 1;
+                    }
                     emit(CoreEvent::ItemSkipped {
                         run_id: Some(run_id.clone()),
                         path: skipped.path.clone(),

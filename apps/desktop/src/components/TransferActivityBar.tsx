@@ -16,6 +16,7 @@ import {
 
 import type { TranslationKeys } from "../i18n/translations";
 import { formatBytes } from "../lib/format";
+import { isExpectedSystemSkip } from "../lib/skipClassification";
 import type { CoreEvent } from "../types/droidark";
 
 export type ActiveTaskKind = "backup" | "download" | "upload";
@@ -42,7 +43,8 @@ export interface LiveTelemetry {
   queue: QueueItemState[];
   logs: Extract<CoreEvent, { kind: "stage_changed" | "log" }>[];
   skipped: Extract<CoreEvent, { kind: "item_skipped" }>[];
-  skippedTotalCount: number;
+  expectedSkippedCount: number;
+  unexpectedSkippedCount: number;
   lastByteAdvanceAtMs: number;
   completedQueueTicks: number;
 }
@@ -55,7 +57,8 @@ export function createEmptyTelemetry(): LiveTelemetry {
     queue: [],
     logs: [],
     skipped: [],
-    skippedTotalCount: 0,
+    expectedSkippedCount: 0,
+    unexpectedSkippedCount: 0,
     lastByteAdvanceAtMs: Date.now(),
     completedQueueTicks: 0,
   };
@@ -123,12 +126,15 @@ export function reduceTelemetry(prev: LiveTelemetry, ev: CoreEvent): LiveTelemet
           : prev.completedQueueTicks,
       };
     }
-    case "item_skipped":
+    case "item_skipped": {
+      const expected = isExpectedSystemSkip(ev.path, ev.reason);
       return {
         ...prev,
         skipped: [...prev.skipped.slice(-299), ev],
-        skippedTotalCount: prev.skippedTotalCount + 1,
+        expectedSkippedCount: prev.expectedSkippedCount + (expected ? 1 : 0),
+        unexpectedSkippedCount: prev.unexpectedSkippedCount + (expected ? 0 : 1),
       };
+    }
     case "log":
       return {
         ...prev,
@@ -200,8 +206,22 @@ export function TransferActivityBar({
     };
   }, [session.status]);
 
-  const { latestStage, latestScan, latestProgress, queue, logs, skipped, skippedTotalCount } =
-    telemetry;
+  const {
+    latestStage,
+    latestScan,
+    latestProgress,
+    queue,
+    logs,
+    skipped,
+    expectedSkippedCount,
+    unexpectedSkippedCount,
+  } = telemetry;
+  const skippedTotalCount = expectedSkippedCount + unexpectedSkippedCount;
+  const sortedSkipped = useMemo(() => {
+    const unexpected = skipped.filter((s) => !isExpectedSystemSkip(s.path, s.reason));
+    const expected = skipped.filter((s) => isExpectedSystemSkip(s.path, s.reason));
+    return [...unexpected, ...expected];
+  }, [skipped]);
 
   const activeQueueId = useMemo(
     () =>
@@ -427,7 +447,7 @@ export function TransferActivityBar({
               {remainingSecs !== null ? ` · ${t.actEtaPrefix} ${formatClock(remainingSecs)}` : ""}
             </span>
 
-            {skippedTotalCount > 0 && (
+            {unexpectedSkippedCount > 0 && (
               <button
                 type="button"
                 onClick={() => {
@@ -436,7 +456,21 @@ export function TransferActivityBar({
                 }}
                 className="rounded bg-amber-500/15 px-1.5 py-0.5 font-medium text-amber-600 hover:bg-amber-500/25 dark:text-amber-400"
               >
-                {t.actSkippedCountPrefix} {skippedTotalCount}
+                {t.actUnexpectedSkipPrefix} {unexpectedSkippedCount}
+              </button>
+            )}
+
+            {expectedSkippedCount > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDetailTab("skipped");
+                  setExpanded(true);
+                }}
+                className="rounded bg-emerald-500/12 px-1.5 py-0.5 font-medium text-emerald-600 hover:bg-emerald-500/20 dark:text-emerald-400"
+                title={t.actSkipTagExpected}
+              >
+                {t.actExpectedSkipPrefix} {expectedSkippedCount}
               </button>
             )}
 
@@ -785,20 +819,37 @@ export function TransferActivityBar({
               ))}
 
             {detailTab === "skipped" &&
-              (skipped.length === 0 ? (
+              (sortedSkipped.length === 0 ? (
                 <div className="py-1 font-mono" style={{ color: "var(--text-muted)" }}>
                   {t.actNoSkippedYet}
                 </div>
               ) : (
                 <ul className="space-y-1 font-mono">
-                  {skipped.slice(-80).map((s, idx) => (
-                    <li key={`${s.path}-${idx}`} className="flex items-center justify-between gap-3">
-                      <span className="truncate text-amber-600 dark:text-amber-400">{s.path}</span>
-                      <span className="shrink-0" style={{ color: "var(--text-muted)" }}>
-                        {s.reason.kind}
-                      </span>
-                    </li>
-                  ))}
+                  {sortedSkipped.slice(0, 120).map((s, idx) => {
+                    const expected = isExpectedSystemSkip(s.path, s.reason);
+                    return (
+                      <li key={`${s.path}-${idx}`} className="flex items-center justify-between gap-3">
+                        <span
+                          className={`truncate ${
+                            expected
+                              ? "text-emerald-600 dark:text-emerald-400"
+                              : "text-amber-600 dark:text-amber-400"
+                          }`}
+                        >
+                          {s.path}
+                        </span>
+                        <span
+                          className={`shrink-0 rounded px-1.5 py-0.5 font-sans text-xs ${
+                            expected
+                              ? "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+                              : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                          }`}
+                        >
+                          {expected ? t.actSkipTagExpected : `${t.actSkipTagUnexpected} · ${s.reason.kind}`}
+                        </span>
+                      </li>
+                    );
+                  })}
                 </ul>
               ))}
           </div>

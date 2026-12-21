@@ -216,12 +216,14 @@ pub fn reconcile_verification(
         }
     }
 
+    let has_unexpected_skips = all_skipped.iter().any(|s| !s.is_expected_system_skip());
+
     let status = if !missing_on_local.is_empty()
         || !size_mismatches.is_empty()
         || !checksum_mismatches.is_empty()
     {
         VerificationStatus::Failed
-    } else if !all_skipped.is_empty() {
+    } else if has_unexpected_skips {
         VerificationStatus::PassedWithSkipped
     } else {
         VerificationStatus::Passed
