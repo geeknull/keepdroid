@@ -563,13 +563,24 @@ fn query_volume_space(_path: &std::path::Path) -> (Option<u64>, Option<u64>) {
 
 #[cfg(target_os = "macos")]
 fn discover_external_volumes() -> Vec<LocalVolumeShortcut> {
+    const SYSTEM_VOLUMES: &[&str] = &[
+        "Recovery",
+        "Preboot",
+        "VM",
+        "Update",
+        "Macintosh HD - Data",
+        "Macintosh HD",
+    ];
     let Ok(read) = std::fs::read_dir("/Volumes") else {
         return Vec::new();
     };
     let mut out = Vec::new();
     for entry in read.flatten() {
         let name = entry.file_name().to_string_lossy().to_string();
-        if name.starts_with('.') {
+        if name.starts_with('.')
+            || name.starts_with("com.apple.")
+            || SYSTEM_VOLUMES.iter().any(|s| s.eq_ignore_ascii_case(&name))
+        {
             continue;
         }
         let path = entry.path();
