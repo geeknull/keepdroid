@@ -298,12 +298,18 @@ pub fn build_backup_plan(
         }
     }
 
+    // Only directories explicitly present in `manifest.directories` (i.e. inside the scanned
+    // subtree) may be streamed as a whole; never promote to an unscanned ancestor such as
+    // `/system` or `/storage` when the user only requested a nested subfolder.
+    let scanned_dirs: BTreeSet<&RemotePath> = manifest.directories.iter().collect();
+
     let mut candidate_dirs: Vec<RemotePath> = dir_stats
         .iter()
         .filter(|(dir, (count, _))| {
             // Require at least 2 files to make directory streaming worthwhile and never stream `/`.
             !dir.is_root()
                 && *count >= 2
+                && scanned_dirs.contains(*dir)
                 && !unsafe_for_fast_stream.contains(*dir)
                 && !local.existing_dirs.contains(dir.strip_leading_slash())
                 && !dest_dir.join(dir.strip_leading_slash()).exists()

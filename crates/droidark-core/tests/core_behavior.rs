@@ -947,6 +947,20 @@ async fn streaming_backup_heals_silent_adb_dir_pull_omissions_and_emits_queue_ev
     );
     fake.add_silent_dir_pull_omission("/vendor/lib/rfsa/adsp/libdsp.so", false);
 
+    // Sibling files OUTSIDE the requested subtrees must NEVER be pulled via ancestor promotion.
+    fake.add_file(
+        "/system/bin/unrelated_tool",
+        b"do-not-pull".to_vec(),
+        1_700_000_000,
+        true,
+    );
+    fake.add_file(
+        "/vendor/unrelated_blob.bin",
+        b"do-not-pull".to_vec(),
+        1_700_000_000,
+        true,
+    );
+
     // 2. `adbd`-denied file (like `/system/etc/task_profiles/cgroups_28.json`): visible to `shell`,
     //    silently omitted by dir pull, returns PermissionDenied on direct `pull_file`.
     fake.add_file(
@@ -1017,7 +1031,17 @@ async fn streaming_backup_heals_silent_adb_dir_pull_omissions_and_emits_queue_ev
         .destination
         .join("system/etc/task_profiles/cgroups_28.json")
         .exists());
+    // Ancestor-scope escape guard: files outside requested subtrees were NOT pulled.
+    assert!(!record
+        .destination
+        .join("system/bin/unrelated_tool")
+        .exists());
+    assert!(!record
+        .destination
+        .join("vendor/unrelated_blob.bin")
+        .exists());
     let summary = record.backup.as_ref().unwrap();
+    assert_eq!(summary.files_copied, 4);
     assert!(summary.skipped.iter().any(|s| {
         s.path.as_str() == "/system/etc/task_profiles/cgroups_28.json"
             && s.reason == SkipReason::PermissionDenied
