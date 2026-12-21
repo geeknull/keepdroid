@@ -1,5 +1,13 @@
 import { useEffect, useState } from "react";
-import { AlertCircle, CheckCircle2, Download, FolderInput } from "lucide-react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Download,
+  FolderInput,
+  RefreshCw,
+} from "lucide-react";
 
 import type { TranslationKeys } from "../i18n/translations";
 import { api, errorMessage } from "../lib/api";
@@ -29,63 +37,103 @@ export function SettingsView({
   onAdbUpdated,
   t,
 }: SettingsViewProps) {
-  const [locale, setLocale] = useState<Locale>(config.locale);
-  const [theme, setTheme] = useState<ThemePreference>(config.theme);
   const [adbPath, setAdbPath] = useState(config.adb_path ?? "");
-  const [channelKind, setChannelKind] = useState<ChannelKind>(config.download_channel.kind);
   const [customUrl, setCustomUrl] = useState(
     config.download_channel.kind === "custom_url" ? config.download_channel.url : "",
   );
   const [proxyUrl, setProxyUrl] = useState(config.proxy_url ?? "");
   const [candidateUrls, setCandidateUrls] = useState<DownloadSourceInfo[]>([]);
+  const [adbToolsOpen, setAdbToolsOpen] = useState(!adbStatus?.available);
   const [installing, setInstalling] = useState(false);
+  const [rechecking, setRechecking] = useState(false);
+  const [savedFlash, setSavedFlash] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const buildChannel = (): DownloadChannel => {
-    switch (channelKind) {
-      case "auto":
-        return { kind: "auto" };
-      case "global_official":
-        return { kind: "global_official" };
-      case "china_fast":
-        return { kind: "china_fast" };
-      case "custom_url":
-        return { kind: "custom_url", url: customUrl.trim() };
+  useEffect(() => {
+    setAdbPath(config.adb_path ?? "");
+    setProxyUrl(config.proxy_url ?? "");
+    if (config.download_channel.kind === "custom_url") {
+      setCustomUrl(config.download_channel.url);
     }
-  };
+  }, [config]);
 
   useEffect(() => {
-    const channel: DownloadChannel =
-      channelKind === "custom_url"
-        ? { kind: "custom_url", url: customUrl.trim() }
-        : { kind: channelKind };
+    if (adbStatus && !adbStatus.available) {
+      setAdbToolsOpen(true);
+    }
+  }, [adbStatus]);
+
+  useEffect(() => {
     api
-      .getAdbDownloadUrls(channel, locale)
+      .getAdbDownloadUrls(config.download_channel, config.locale)
       .then((urls) => {
         setCandidateUrls(urls);
       })
       .catch(() => {
         setCandidateUrls([]);
       });
-  }, [channelKind, customUrl, locale]);
+  }, [config.download_channel, config.locale]);
 
-  const handleSave = async (): Promise<void> => {
+  const persistPatch = async (
+    patch: Partial<DroidArkConfig>,
+    refreshAdb = false,
+  ): Promise<void> => {
+    const next: DroidArkConfig = { ...config, ...patch };
+    onConfigSaved(next);
     setFeedback(null);
-    const updated: DroidArkConfig = {
-      ...config,
-      locale,
-      theme,
-      adb_path: adbPath.trim().length > 0 ? adbPath.trim() : null,
-      download_channel: buildChannel(),
-      proxy_url: proxyUrl.trim().length > 0 ? proxyUrl.trim() : null,
-    };
     try {
-      const saved = await api.saveConfig(updated);
+      const saved = await api.saveConfig(next);
       onConfigSaved(saved);
-      await onAdbUpdated();
-      setFeedback({ ok: true, text: t.settingsSaved });
+      if (refreshAdb) {
+        await onAdbUpdated();
+      }
+      setSavedFlash(true);
+      window.setTimeout(() => {
+        setSavedFlash(false);
+      }, 1400);
     } catch (err) {
       setFeedback({ ok: false, text: errorMessage(err) });
+    }
+  };
+
+  const handleChannelChange = (kind: ChannelKind): void => {
+    const nextChannel: DownloadChannel =
+      kind === "custom_url"
+        ? { kind: "custom_url", url: customUrl.trim() }
+        : { kind };
+    void persistPatch({ download_channel: nextChannel });
+  };
+
+  const handleCommitAdbPath = (): void => {
+    const trimmed = adbPath.trim();
+    const nextVal = trimmed.length > 0 ? trimmed : null;
+    if (nextVal !== config.adb_path) {
+      void persistPatch({ adb_path: nextVal }, true);
+    }
+  };
+
+  const handleCommitProxy = (): void => {
+    const trimmed = proxyUrl.trim();
+    const nextVal = trimmed.length > 0 ? trimmed : null;
+    if (nextVal !== config.proxy_url) {
+      void persistPatch({ proxy_url: nextVal });
+    }
+  };
+
+  const handleCommitCustomUrl = (): void => {
+    if (config.download_channel.kind !== "custom_url") return;
+    const trimmed = customUrl.trim();
+    if (trimmed !== config.download_channel.url) {
+      void persistPatch({ download_channel: { kind: "custom_url", url: trimmed } });
+    }
+  };
+
+  const handleRecheck = async (): Promise<void> => {
+    setRechecking(true);
+    try {
+      await onAdbUpdated();
+    } finally {
+      setRechecking(false);
     }
   };
 
@@ -94,9 +142,9 @@ export function SettingsView({
     setFeedback(null);
     try {
       const outcome = await api.installAdb(
-        buildChannel(),
+        config.download_channel,
         proxyUrl.trim().length > 0 ? proxyUrl.trim() : null,
-        locale,
+        config.locale,
       );
       await onAdbUpdated();
       setFeedback({ ok: true, text: `${outcome.version} → ${outcome.adb_path}` });
@@ -120,6 +168,8 @@ export function SettingsView({
     }
   };
 
+  const adbReady = Boolean(adbStatus?.available);
+
   return (
     <div className="h-full overflow-y-auto" style={{ backgroundColor: "var(--bg-surface)" }}>
       <div
@@ -130,18 +180,16 @@ export function SettingsView({
         }}
       >
         <span className="text-sm font-semibold">{t.settingsTitle}</span>
-        <button
-          type="button"
-          onClick={handleSave}
-          className="rounded-md px-3.5 py-1.5 text-[13px] font-medium text-white hover:opacity-90"
-          style={{ backgroundColor: "var(--accent)" }}
-        >
-          {t.settingsSaveBtn}
-        </button>
+        {savedFlash && (
+          <span className="flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400">
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            {t.settingsAutoSaved}
+          </span>
+        )}
       </div>
 
       <div className="mx-auto max-w-2xl space-y-6 px-6 py-6">
-        {/* General */}
+        {/* General: Instant-Apply Language & Appearance */}
         <section className="space-y-2">
           <h2 className="text-[13px] font-semibold" style={{ color: "var(--text-secondary)" }}>
             {t.settingsAppearance}
@@ -161,20 +209,22 @@ export function SettingsView({
               >
                 {(
                   [
-                    { id: "zh-CN" as const, label: "简体中文" },
-                    { id: "en-US" as const, label: "English" },
+                    { id: "zh-CN" as Locale, label: "简体中文" },
+                    { id: "en-US" as Locale, label: "English" },
                   ]
                 ).map((item) => (
                   <button
                     key={item.id}
                     type="button"
                     onClick={() => {
-                      setLocale(item.id);
+                      if (config.locale !== item.id) {
+                        void persistPatch({ locale: item.id });
+                      }
                     }}
                     className={`rounded px-3 py-1 text-[13px] font-medium ${
-                      locale === item.id
+                      config.locale === item.id
                         ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
-                        : "text-[var(--text-muted)]"
+                        : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                     }`}
                   >
                     {item.label}
@@ -194,21 +244,23 @@ export function SettingsView({
               >
                 {(
                   [
-                    { id: "system" as const, label: t.themeSystem },
-                    { id: "light" as const, label: t.themeLight },
-                    { id: "dark" as const, label: t.themeDark },
+                    { id: "system" as ThemePreference, label: t.themeSystem },
+                    { id: "light" as ThemePreference, label: t.themeLight },
+                    { id: "dark" as ThemePreference, label: t.themeDark },
                   ]
                 ).map((item) => (
                   <button
                     key={item.id}
                     type="button"
                     onClick={() => {
-                      setTheme(item.id);
+                      if (config.theme !== item.id) {
+                        void persistPatch({ theme: item.id });
+                      }
                     }}
                     className={`rounded px-3 py-1 text-[13px] font-medium ${
-                      theme === item.id
+                      config.theme === item.id
                         ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
-                        : "text-[var(--text-muted)]"
+                        : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                     }`}
                   >
                     {item.label}
@@ -219,7 +271,7 @@ export function SettingsView({
           </div>
         </section>
 
-        {/* ADB */}
+        {/* ADB Status + Collapsible Mirrors/Proxy/Import */}
         <section className="space-y-2">
           <h2 className="text-[13px] font-semibold" style={{ color: "var(--text-secondary)" }}>
             {t.settingsAdb}
@@ -231,149 +283,195 @@ export function SettingsView({
               borderColor: "var(--border-hairline)",
             }}
           >
-            <div className="flex items-center justify-between gap-4 px-4 py-3">
-              <span className="shrink-0" style={{ color: "var(--text-secondary)" }}>
-                {t.settingsAdbBinary}
-              </span>
-              <span className="truncate font-mono text-[13px]">
-                {adbStatus?.path ?? t.topAdbMissing}
-                {adbStatus?.source ? ` (${adbStatus.source})` : ""}
-              </span>
-            </div>
-
-            <div
-              className="flex items-center justify-between gap-4 px-4 py-3"
-              style={{ borderColor: "var(--border-hairline)" }}
-            >
-              <span className="shrink-0" style={{ color: "var(--text-secondary)" }}>
-                {t.settingsAdbVersion}
-              </span>
-              <span className="truncate text-[13px]">{adbStatus?.version ?? "—"}</span>
-            </div>
-
-            <div
-              className="flex items-center justify-between gap-4 px-4 py-3"
-              style={{ borderColor: "var(--border-hairline)" }}
-            >
-              <label className="shrink-0" style={{ color: "var(--text-secondary)" }}>
-                {t.settingsAdbCustomPath}
-              </label>
-              <input
-                type="text"
-                value={adbPath}
-                onChange={(e) => {
-                  setAdbPath(e.target.value);
-                }}
-                placeholder="/opt/homebrew/bin/adb"
-                className="w-80 rounded border px-3 py-1.5 font-mono text-[13px] outline-none focus:border-[var(--accent)]"
-                style={{
-                  backgroundColor: "var(--bg-surface)",
-                  borderColor: "var(--border-hairline)",
-                }}
-              />
-            </div>
-
-            <div
-              className="space-y-2.5 px-4 py-3.5"
-              style={{ borderColor: "var(--border-hairline)" }}
-            >
-              <div className="flex items-center justify-between gap-4">
-                <label className="shrink-0" style={{ color: "var(--text-secondary)" }}>
-                  {t.settingsChannel}
-                </label>
-                <select
-                  value={channelKind}
-                  onChange={(e) => {
-                    setChannelKind(e.target.value as ChannelKind);
-                  }}
-                  className="w-80 rounded border px-2.5 py-1.5 text-[13px] outline-none"
-                  style={{
-                    backgroundColor: "var(--bg-surface)",
-                    borderColor: "var(--border-hairline)",
-                  }}
-                >
-                  <option value="auto">{t.channelAuto}</option>
-                  <option value="china_fast">{t.channelChina}</option>
-                  <option value="global_official">{t.channelGlobal}</option>
-                  <option value="custom_url">{t.channelCustom}</option>
-                </select>
+            {/* Clean Status Row */}
+            <div className="flex items-center justify-between gap-4 px-4 py-3.5">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`h-2 w-2 shrink-0 rounded-full ${
+                      adbReady ? "bg-emerald-500" : "bg-amber-500"
+                    }`}
+                  />
+                  <span className="font-medium">
+                    {adbReady ? t.settingsAdbReady : t.settingsAdbNotReady}
+                  </span>
+                  {adbStatus?.version && (
+                    <span className="truncate text-[13px]" style={{ color: "var(--text-muted)" }}>
+                      · {adbStatus.version}
+                    </span>
+                  )}
+                </div>
+                {adbStatus?.path && (
+                  <div
+                    className="mt-0.5 truncate pl-4 font-mono text-xs"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    {adbStatus.path}
+                  </div>
+                )}
               </div>
 
-              {channelKind === "custom_url" && (
-                <input
-                  type="text"
-                  value={customUrl}
-                  onChange={(e) => {
-                    setCustomUrl(e.target.value);
-                  }}
-                  placeholder="https://.../platform-tools-latest-darwin.zip"
-                  className="w-full rounded border px-3 py-1.5 font-mono text-[13px] outline-none"
-                  style={{
-                    backgroundColor: "var(--bg-surface)",
-                    borderColor: "var(--border-hairline)",
-                  }}
-                />
-              )}
-
-              {candidateUrls.length > 0 && (
-                <ul className="space-y-1 pt-1 font-mono text-xs" style={{ color: "var(--text-muted)" }}>
-                  {candidateUrls.map((u) => (
-                    <li key={u.url} className="truncate">
-                      {u.label}: {u.url}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-
-            <div
-              className="flex items-center justify-between gap-4 px-4 py-3"
-              style={{ borderColor: "var(--border-hairline)" }}
-            >
-              <label className="shrink-0" style={{ color: "var(--text-secondary)" }}>
-                {t.settingsProxy}
-              </label>
-              <input
-                type="text"
-                value={proxyUrl}
-                onChange={(e) => {
-                  setProxyUrl(e.target.value);
-                }}
-                placeholder={t.settingsProxyPlaceholder}
-                className="w-80 rounded border px-3 py-1.5 font-mono text-[13px] outline-none focus:border-[var(--accent)]"
-                style={{
-                  backgroundColor: "var(--bg-surface)",
-                  borderColor: "var(--border-hairline)",
-                }}
-              />
-            </div>
-
-            <div
-              className="flex items-center gap-2.5 px-4 py-3.5"
-              style={{ borderColor: "var(--border-hairline)" }}
-            >
               <button
                 type="button"
-                disabled={installing}
-                onClick={handleInstall}
-                className="flex items-center gap-1.5 rounded-md px-3.5 py-2 text-[13px] font-medium text-white hover:opacity-90 disabled:opacity-40"
-                style={{ backgroundColor: "var(--accent)" }}
-              >
-                <Download className="h-4 w-4" />
-                {installing ? t.settingsInstallingBtn : t.settingsInstallBtn}
-              </button>
-              <button
-                type="button"
-                onClick={handleImport}
-                className="flex items-center gap-1.5 rounded-md border px-3.5 py-2 text-[13px] font-medium hover:bg-[var(--bg-hover)]"
+                onClick={handleRecheck}
+                className="flex shrink-0 items-center gap-1.5 rounded-md border px-3 py-1.5 text-[13px] hover:bg-[var(--bg-hover)]"
                 style={{
                   backgroundColor: "var(--bg-surface)",
                   borderColor: "var(--border-strong)",
                 }}
               >
-                <FolderInput className="h-4 w-4" />
-                {t.settingsImportBtn}
+                <RefreshCw className={`h-3.5 w-3.5 ${rechecking ? "animate-spin" : ""}`} />
+                {t.settingsAdbRecheck}
               </button>
+            </div>
+
+            {/* Collapsible Advanced ADB Installation / Mirror / Proxy Row */}
+            <div style={{ borderColor: "var(--border-hairline)" }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setAdbToolsOpen((v) => !v);
+                }}
+                className="flex w-full items-center justify-between px-4 py-3 text-left text-[13px] font-medium hover:bg-[var(--bg-hover)]"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                <span>{t.settingsAdbAdvancedToggle}</span>
+                {adbToolsOpen ? (
+                  <ChevronDown className="h-4 w-4" />
+                ) : (
+                  <ChevronRight className="h-4 w-4" />
+                )}
+              </button>
+
+              {adbToolsOpen && (
+                <div
+                  className="space-y-4 border-t px-4 py-4 text-[13px]"
+                  style={{ borderColor: "var(--border-hairline)" }}
+                >
+                  <div className="flex items-center justify-between gap-4">
+                    <label className="shrink-0" style={{ color: "var(--text-secondary)" }}>
+                      {t.settingsChannel}
+                    </label>
+                    <select
+                      value={config.download_channel.kind}
+                      onChange={(e) => {
+                        handleChannelChange(e.target.value as ChannelKind);
+                      }}
+                      className="w-80 rounded border px-2.5 py-1.5 text-[13px] outline-none"
+                      style={{
+                        backgroundColor: "var(--bg-surface)",
+                        borderColor: "var(--border-hairline)",
+                      }}
+                    >
+                      <option value="auto">{t.channelAuto}</option>
+                      <option value="china_fast">{t.channelChina}</option>
+                      <option value="global_official">{t.channelGlobal}</option>
+                      <option value="custom_url">{t.channelCustom}</option>
+                    </select>
+                  </div>
+
+                  {config.download_channel.kind === "custom_url" && (
+                    <input
+                      type="text"
+                      value={customUrl}
+                      onChange={(e) => {
+                        setCustomUrl(e.target.value);
+                      }}
+                      onBlur={handleCommitCustomUrl}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") handleCommitCustomUrl();
+                      }}
+                      placeholder="https://.../platform-tools-latest-darwin.zip"
+                      className="w-full rounded border px-3 py-1.5 font-mono text-[13px] outline-none focus:border-[var(--accent)]"
+                      style={{
+                        backgroundColor: "var(--bg-surface)",
+                        borderColor: "var(--border-hairline)",
+                      }}
+                    />
+                  )}
+
+                  {candidateUrls.length > 0 && (
+                    <ul className="space-y-0.5 font-mono text-xs" style={{ color: "var(--text-muted)" }}>
+                      {candidateUrls.map((u) => (
+                        <li key={u.url} className="truncate">
+                          {u.label}: {u.url}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  <div className="flex items-center justify-between gap-4">
+                    <label className="shrink-0" style={{ color: "var(--text-secondary)" }}>
+                      {t.settingsProxy}
+                    </label>
+                    <input
+                      type="text"
+                      value={proxyUrl}
+                      onChange={(e) => {
+                        setProxyUrl(e.target.value);
+                      }}
+                      onBlur={handleCommitProxy}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") handleCommitProxy();
+                      }}
+                      placeholder={t.settingsProxyPlaceholder}
+                      className="w-80 rounded border px-3 py-1.5 font-mono text-[13px] outline-none focus:border-[var(--accent)]"
+                      style={{
+                        backgroundColor: "var(--bg-surface)",
+                        borderColor: "var(--border-hairline)",
+                      }}
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between gap-4">
+                    <label className="shrink-0" style={{ color: "var(--text-secondary)" }}>
+                      {t.settingsAdbCustomPath}
+                    </label>
+                    <input
+                      type="text"
+                      value={adbPath}
+                      onChange={(e) => {
+                        setAdbPath(e.target.value);
+                      }}
+                      onBlur={handleCommitAdbPath}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") handleCommitAdbPath();
+                      }}
+                      placeholder="/opt/homebrew/bin/adb"
+                      className="w-80 rounded border px-3 py-1.5 font-mono text-[13px] outline-none focus:border-[var(--accent)]"
+                      style={{
+                        backgroundColor: "var(--bg-surface)",
+                        borderColor: "var(--border-hairline)",
+                      }}
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-2.5 pt-1">
+                    <button
+                      type="button"
+                      disabled={installing}
+                      onClick={handleInstall}
+                      className="flex items-center gap-1.5 rounded-md px-3.5 py-2 text-[13px] font-medium text-white hover:opacity-90 disabled:opacity-40"
+                      style={{ backgroundColor: "var(--accent)" }}
+                    >
+                      <Download className="h-4 w-4" />
+                      {installing ? t.settingsInstallingBtn : t.settingsInstallBtn}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleImport}
+                      className="flex items-center gap-1.5 rounded-md border px-3.5 py-2 text-[13px] font-medium hover:bg-[var(--bg-hover)]"
+                      style={{
+                        backgroundColor: "var(--bg-surface)",
+                        borderColor: "var(--border-strong)",
+                      }}
+                    >
+                      <FolderInput className="h-4 w-4" />
+                      {t.settingsImportBtn}
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </section>

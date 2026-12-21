@@ -59,7 +59,6 @@ interface WorkbenchViewProps {
 }
 
 type BackupModeChoice = "snapshot" | "append" | "mirror";
-type BackupScopeChoice = "storage" | "root" | "selected";
 type DiffChoice = "fast" | "size_only" | "checksum";
 
 function isPhonePathWritable(path: string): boolean {
@@ -111,7 +110,6 @@ export function WorkbenchView({
 
   const [modeChoice, setModeChoice] = useState<BackupModeChoice>("snapshot");
   const [optionsOpen, setOptionsOpen] = useState(false);
-  const [scopeChoice, setScopeChoice] = useState<BackupScopeChoice>("storage");
   const [diffChoice, setDiffChoice] = useState<DiffChoice>(() => {
     if (defaultIncremental.kind === "size_only") return "size_only";
     if (defaultIncremental.kind === "checksum") return "checksum";
@@ -293,6 +291,8 @@ export function WorkbenchView({
     }
   };
 
+  const isRootBrowseMode = !phonePath.startsWith("/storage");
+
   const handleStartBackup = async (): Promise<void> => {
     if (!onlineSerial || !localPath) return;
     setOptionsOpen(false);
@@ -300,10 +300,12 @@ export function WorkbenchView({
     setNotice(null);
     onClearEvents();
 
+    // Single source of truth: checked items on the left pane win immediately; otherwise back up
+    // the active root view (`/storage` user storage or `/` full-root best-effort).
     const scope: ScanScope =
-      scopeChoice === "selected" && phoneChecked.length > 0
+      phoneChecked.length > 0
         ? { kind: "custom_paths", paths: phoneChecked }
-        : scopeChoice === "root"
+        : isRootBrowseMode
           ? { kind: "full_root" }
           : { kind: "all_user_storage" };
 
@@ -479,6 +481,36 @@ export function WorkbenchView({
     Boolean(localPath) &&
     busyMode === "idle" &&
     !(modeChoice === "mirror" && mirrorPolicy === "permanent_delete" && !deleteConfirmed);
+
+  const backupButtonLabel =
+    busyMode === "transfer"
+      ? t.dockTransferring
+      : phoneChecked.length > 0
+        ? `${t.dockBackupSelectedPrefix} ${phoneChecked.length} ${t.dockItemsCount}`
+        : isRootBrowseMode
+          ? t.dockBackupFullRoot
+          : t.dockBackupAllStorage;
+
+  const summaryScopeText =
+    phoneChecked.length > 0
+      ? `${t.summaryScopeSelectedPrefix} ${phoneChecked.length} ${t.dockItemsCount}`
+      : isRootBrowseMode
+        ? t.summaryScopeFullRoot
+        : t.summaryScopeAllStorage;
+
+  const summaryModeText =
+    modeChoice === "snapshot"
+      ? t.summaryModeSnapshot
+      : modeChoice === "append"
+        ? t.summaryModeAppend
+        : mirrorPolicy === "permanent_delete"
+          ? t.summaryModeMirrorDelete
+          : t.summaryModeMirrorQuarantine;
+
+  const localFolderName =
+    localPath === "/"
+      ? "/"
+      : localPath.split("/").filter((s) => s.length > 0).pop() ?? localPath;
 
   return (
     <div className="relative flex h-full flex-col overflow-hidden">
@@ -1385,30 +1417,27 @@ export function WorkbenchView({
           </div>
 
           <div className="space-y-3.5 text-[13px]">
-            <div>
-              <div className="mb-1 text-xs font-medium" style={{ color: "var(--text-muted)" }}>
-                {t.optScopeLabel}
+            <div className="space-y-1.5">
+              <div className="text-xs font-medium" style={{ color: "var(--text-muted)" }}>
+                {t.optModeGuideLabel}
               </div>
-              <select
-                value={scopeChoice}
-                onChange={(e) => {
-                  setScopeChoice(e.target.value as BackupScopeChoice);
-                }}
-                className="w-full rounded-md border px-2.5 py-1.5 text-[13px] outline-none"
-                style={{
-                  backgroundColor: "var(--bg-window)",
-                  borderColor: "var(--border-hairline)",
-                }}
-              >
-                <option value="storage">{t.optScopeStorage}</option>
-                <option value="root">{t.optScopeRoot}</option>
-                <option value="selected" disabled={phoneChecked.length === 0}>
-                  {t.optScopeSelected} ({phoneChecked.length})
-                </option>
-              </select>
+              <div className="space-y-1 text-xs leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+                <div>
+                  <strong>{t.dockModeSnapshot}</strong>：{t.summaryModeSnapshot}
+                </div>
+                <div>
+                  <strong>{t.dockModeAppend}</strong>：{t.summaryModeAppend}
+                </div>
+                <div>
+                  <strong>{t.dockModeMirror}</strong>：{t.summaryModeMirrorQuarantine}
+                </div>
+              </div>
             </div>
 
-            <div>
+            <div
+              className="border-t pt-3"
+              style={{ borderColor: "var(--border-hairline)" }}
+            >
               <div className="mb-1 text-xs font-medium" style={{ color: "var(--text-muted)" }}>
                 {t.optDiffLabel}
               </div>
@@ -1534,6 +1563,32 @@ export function WorkbenchView({
         </div>
       )}
 
+      {/* Plain-Language Live Action Summary Strip */}
+      <div
+        className="flex shrink-0 items-center justify-between gap-4 border-t px-4 py-1.5 text-xs"
+        style={{
+          backgroundColor: "var(--bg-surface)",
+          borderColor: "var(--border-hairline)",
+          color: "var(--text-secondary)",
+        }}
+      >
+        <div className="truncate">
+          <span className="font-medium" style={{ color: "var(--text-primary)" }}>
+            {summaryScopeText}
+          </span>
+          <span className="mx-1.5" style={{ color: "var(--text-muted)" }}>
+            →
+          </span>
+          <span className="font-mono" style={{ color: "var(--text-primary)" }}>
+            {localFolderName}
+          </span>
+          <span className="mx-1.5" style={{ color: "var(--text-muted)" }}>
+            ·
+          </span>
+          <span>{summaryModeText}</span>
+        </div>
+      </div>
+
       {/* Unified Bottom Action Dock */}
       <footer
         className="flex h-14 shrink-0 items-center justify-between gap-3 border-t px-4"
@@ -1631,14 +1686,27 @@ export function WorkbenchView({
             >
               {(
                 [
-                  { id: "snapshot" as const, label: t.dockModeSnapshot },
-                  { id: "append" as const, label: t.dockModeAppend },
-                  { id: "mirror" as const, label: t.dockModeMirror },
+                  {
+                    id: "snapshot" as const,
+                    label: t.dockModeSnapshot,
+                    tip: t.summaryModeSnapshot,
+                  },
+                  {
+                    id: "append" as const,
+                    label: t.dockModeAppend,
+                    tip: t.summaryModeAppend,
+                  },
+                  {
+                    id: "mirror" as const,
+                    label: t.dockModeMirror,
+                    tip: t.summaryModeMirrorQuarantine,
+                  },
                 ]
               ).map((m) => (
                 <button
                   key={m.id}
                   type="button"
+                  title={m.tip}
                   onClick={() => {
                     setModeChoice(m.id);
                   }}
@@ -1675,7 +1743,7 @@ export function WorkbenchView({
               className="flex items-center gap-1.5 rounded-md px-4 py-1.5 text-sm font-medium text-white hover:opacity-90 disabled:opacity-40"
               style={{ backgroundColor: "var(--accent)" }}
             >
-              <span>{busyMode === "transfer" ? t.dockTransferring : t.dockBackupBtn}</span>
+              <span>{backupButtonLabel}</span>
               <ArrowRight className="h-4 w-4" />
             </button>
           </div>
