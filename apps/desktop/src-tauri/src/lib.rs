@@ -76,6 +76,38 @@ pub struct QuickStorageRoot {
     pub label: String,
 }
 
+/// Entry returned when browsing the host Mac filesystem in the right-hand dual pane.
+#[derive(Clone, Debug, Serialize)]
+pub struct LocalDirEntry {
+    /// Entry basename.
+    pub name: String,
+    /// Full host filesystem path.
+    pub path: String,
+    /// `true` for directories.
+    pub is_dir: bool,
+    /// File size in bytes (`0` for directories).
+    pub size_bytes: u64,
+    /// Modification timestamp as Unix epoch seconds.
+    pub mtime_secs: i64,
+    /// `true` when this folder looks like a DroidArk backup archive (`storage/` or `_droidark_meta/`).
+    pub is_archive: bool,
+}
+
+/// Well-known host quick-jump shortcuts for the local pane.
+#[derive(Clone, Debug, Serialize)]
+pub struct LocalQuickPaths {
+    /// Default directory to open on launch.
+    pub default_dir: String,
+    /// User home directory.
+    pub home: Option<String>,
+    /// User Desktop directory.
+    pub desktop: Option<String>,
+    /// User Documents directory.
+    pub documents: Option<String>,
+    /// User Downloads directory.
+    pub downloads: Option<String>,
+}
+
 fn open_store() -> Result<ConfigStore, String> {
     ConfigStore::open_default().map_err(|e| e.to_string())
 }
@@ -470,6 +502,112 @@ async fn files_preview(
         .map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+fn local_quick_paths() -> Result<LocalQuickPaths, String> {
+    let store = open_store()?;
+    let cfg = store.load().unwrap_or_default();
+    let home = dirs::home_dir().map(|p| p.to_string_lossy().to_string());
+    let desktop = dirs::desktop_dir().map(|p| p.to_string_lossy().to_string());
+    let documents = dirs::document_dir().map(|p| p.to_string_lossy().to_string());
+    let downloads = dirs::download_dir().map(|p| p.to_string_lossy().to_string());
+
+    let default_dir = cfg
+        .default_backup_dir
+        .filter(|p| p.is_dir())
+        .map(|p| p.to_string_lossy().to_string())
+        .or_else(|| documents.clone())
+        .or_else(|| desktop.clone())
+        .or_else(|| home.clone())
+        .unwrap_or_else(|| "/".to_string());
+
+    Ok(LocalQuickPaths {
+        default_dir,
+        home,
+        desktop,
+        documents,
+        downloads,
+    })
+}
+
+#[tauri::command]
+fn local_list_dir(path: String) -> Result<Vec<LocalDirEntry>, String> {
+    let dir = PathBuf::from(&path);
+    if !dir.is_dir() {
+        return Err(format!("directory does not exist: {path}"));
+    }
+    let read = std::fs::read_dir(&dir).map_err(|e| e.to_string())?;
+    let mut entries = Vec::new();
+    for item in read {
+        let Ok(entry) = item else { continue };
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name.starts_with('.') || droidark_core::planner::is_host_metadata_noise(&name) {
+            continue;
+        }
+        let Ok(meta) = entry.metadata() else { continue };
+        let is_dir = meta.is_dir();
+        let full_path = entry.path();
+        let is_archive = is_dir
+            && (full_path.join(droidark_core::META_DIR_NAME).is_dir()
+                || full_path.join("storage").join("emulated").is_dir());
+        let mtime_secs = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        entries.push(LocalDirEntry {
+            name,
+            path: full_path.to_string_lossy().to_string(),
+            is_dir,
+            size_bytes: if is_dir { 0 } else { meta.len() },
+            mtime_secs,
+            is_archive,
+        });
+    }
+    entries.sort_by(|a, b| {
+        b.is_dir
+            .cmp(&a.is_dir)
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
+    Ok(entries)
+}
+
+#[tauri::command]
+fn local_mkdir(path: String) -> Result<(), String> {
+    std::fs::create_dir_all(&path).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn local_rename(from: String, to: String) -> Result<(), String> {
+    std::fs::rename(&from, &to).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn local_open_in_file_manager(path: String) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(&path)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(&path)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(windows)]
+    {
+        std::process::Command::new("explorer")
+            .arg(&path)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 /// Launches the Tauri v2 desktop application.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -505,6 +643,11 @@ pub fn run() {
             files_rename,
             files_delete,
             files_preview,
+            local_quick_paths,
+            local_list_dir,
+            local_mkdir,
+            local_rename,
+            local_open_in_file_manager,
         ])
         .run(tauri::generate_context!())
         .expect("error while running DroidArk desktop application");

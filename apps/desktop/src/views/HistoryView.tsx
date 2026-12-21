@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import {
-  CheckCircle2,
   AlertTriangle,
-  XCircle,
+  CheckCircle2,
+  Monitor,
   RefreshCw,
-  Trash2,
   ShieldCheck,
   Terminal,
-  Monitor,
+  Trash2,
+  XCircle,
 } from "lucide-react";
 
 import type { TranslationKeys } from "../i18n/translations";
@@ -88,6 +88,7 @@ export function HistoryView({
         locale,
       });
       await onRefresh();
+      setTab("summary");
       onSelectRun(next.run_id);
     } catch (err) {
       setErrorText(errorMessage(err));
@@ -96,18 +97,18 @@ export function HistoryView({
     }
   };
 
-  const renderStatusIcon = (status: RunRecord["status"]) => {
+  const statusIcon = (status: RunRecord["status"]) => {
     switch (status) {
       case "completed":
-        return <CheckCircle2 className="h-4 w-4 text-emerald-500" />;
+        return <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />;
       case "completed_with_warnings":
-        return <AlertTriangle className="h-4 w-4 text-amber-500" />;
+        return <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />;
       case "failed":
-        return <XCircle className="h-4 w-4 text-red-500" />;
+        return <XCircle className="h-3.5 w-3.5 text-red-500" />;
       case "cancelled":
-        return <AlertTriangle className="h-4 w-4 text-slate-400" />;
+        return <AlertTriangle className="h-3.5 w-3.5 text-zinc-400" />;
       case "running":
-        return <RefreshCw className="h-4 w-4 animate-spin text-teal-500" />;
+        return <RefreshCw className="h-3.5 w-3.5 animate-spin text-[var(--accent-text)]" />;
     }
   };
 
@@ -117,131 +118,125 @@ export function HistoryView({
     activeRun?.verification?.excluded ?? activeRun?.backup?.excluded ?? [];
 
   return (
-    <div className="flex h-full flex-col overflow-hidden">
+    <div
+      className="flex h-full flex-col overflow-hidden"
+      style={{ backgroundColor: "var(--bg-surface)" }}
+    >
       <div
-        className="flex items-center justify-between border-b px-6 py-4"
-        style={{ borderColor: "var(--border-hairline)" }}
+        className="flex h-10 shrink-0 items-center justify-between border-b px-4"
+        style={{
+          backgroundColor: "var(--bg-window)",
+          borderColor: "var(--border-hairline)",
+        }}
       >
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">{t.historyTitle}</h1>
-          <p className="mt-0.5 text-xs" style={{ color: "var(--text-secondary)" }}>
-            {t.historySubtitle}
-          </p>
-        </div>
+        <span className="text-xs font-semibold">{t.historyTitle}</span>
         <button
           type="button"
           onClick={onRefresh}
-          className="flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition hover:opacity-80"
-          style={{ borderColor: "var(--border-hairline)" }}
+          className="flex items-center gap-1 rounded px-2 py-1 text-[11px] hover:bg-[var(--bg-hover)]"
+          style={{ color: "var(--text-secondary)" }}
         >
-          <RefreshCw className="h-3.5 w-3.5" />
+          <RefreshCw className="h-3 w-3" />
           {t.historyRefresh}
         </button>
       </div>
 
       {errorText && (
-        <div className="mx-6 mt-3 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-700 dark:text-red-300">
+        <div className="border-b border-red-500/30 bg-red-500/10 px-4 py-2 text-xs text-red-600 dark:text-red-300">
           {errorText}
         </div>
       )}
 
       {runs.length === 0 ? (
         <div
-          className="flex flex-1 items-center justify-center p-8 text-xs"
+          className="flex flex-1 items-center justify-center text-xs"
           style={{ color: "var(--text-muted)" }}
         >
           {t.historyEmpty}
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 overflow-hidden">
-          {/* Left Run List */}
+          {/* Master List */}
           <aside
-            className="w-80 shrink-0 overflow-y-auto border-r p-3"
+            className="w-72 shrink-0 overflow-y-auto border-r"
             style={{
-              backgroundColor: "var(--bg-canvas)",
+              backgroundColor: "var(--bg-window)",
               borderColor: "var(--border-hairline)",
             }}
           >
-            <div className="space-y-1.5">
-              {runs.map((run) => {
-                const selected = activeRun?.run_id === run.run_id;
-                return (
-                  <button
-                    key={run.run_id}
-                    type="button"
-                    onClick={() => {
-                      setTab("summary");
-                      onSelectRun(run.run_id);
-                    }}
-                    className={`w-full rounded-lg border p-3 text-left ${
-                      selected
-                        ? "border-[var(--accent)] bg-[var(--bg-surface)]"
-                        : "border-[var(--border-hairline)] bg-transparent hover:bg-black/5 dark:hover:bg-white/5"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5">
-                        {renderStatusIcon(run.status)}
-                        <span className="font-mono text-xs font-semibold">{run.run_id}</span>
-                      </div>
-                      <span
-                        className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium"
-                        style={{
-                          backgroundColor: "var(--bg-subtle)",
-                          color: "var(--text-secondary)",
-                        }}
-                      >
-                        {run.source === "cli" ? (
-                          <Terminal className="h-2.5 w-2.5" />
-                        ) : (
-                          <Monitor className="h-2.5 w-2.5" />
-                        )}
-                        {run.source === "cli" ? t.historySourceCli : t.historySourceDesktop}
-                      </span>
+            {runs.map((run) => {
+              const selected = activeRun?.run_id === run.run_id;
+              return (
+                <button
+                  key={run.run_id}
+                  type="button"
+                  onClick={() => {
+                    setTab("summary");
+                    onSelectRun(run.run_id);
+                  }}
+                  className={`w-full border-b px-3.5 py-2.5 text-left ${
+                    selected
+                      ? "bg-[var(--accent-soft)]"
+                      : "hover:bg-[var(--bg-hover)]"
+                  }`}
+                  style={{ borderColor: "var(--border-hairline)" }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      {statusIcon(run.status)}
+                      <span className="font-mono text-[11px] font-medium">{run.run_id}</span>
                     </div>
-                    <div
-                      className="mt-1.5 flex items-center justify-between text-[11px]"
-                      style={{ color: "var(--text-secondary)" }}
+                    <span
+                      className="inline-flex items-center gap-1 text-[10px]"
+                      style={{ color: "var(--text-muted)" }}
                     >
-                      <span>
-                        {run.kind === "backup" ? t.historyKindBackup : t.historyKindVerify} ·{" "}
-                        {run.device_model ?? run.device_serial}
-                      </span>
-                    </div>
-                    <div className="mt-1 truncate font-mono text-[10px]" style={{ color: "var(--text-muted)" }}>
-                      {run.destination}
-                    </div>
-                    <div className="mt-1 text-[10px] tabular-nums" style={{ color: "var(--text-muted)" }}>
-                      {formatIsoDate(run.started_at)}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+                      {run.source === "cli" ? (
+                        <Terminal className="h-2.5 w-2.5" />
+                      ) : (
+                        <Monitor className="h-2.5 w-2.5" />
+                      )}
+                      {run.source === "cli" ? t.historySourceCli : t.historySourceDesktop}
+                    </span>
+                  </div>
+                  <div
+                    className="mt-1 flex items-center justify-between text-[11px]"
+                    style={{ color: "var(--text-secondary)" }}
+                  >
+                    <span className="truncate">
+                      {run.kind === "backup" ? t.historyKindBackup : t.historyKindVerify} ·{" "}
+                      {run.device_model ?? run.device_serial}
+                    </span>
+                  </div>
+                  <div
+                    className="mt-0.5 text-[10px] tabular-nums"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    {formatIsoDate(run.started_at)}
+                  </div>
+                </button>
+              );
+            })}
           </aside>
 
-          {/* Right Detail Pane */}
+          {/* Detail Split */}
           {activeRun && (
             <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
               <div
-                className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3.5"
-                style={{
-                  backgroundColor: "var(--bg-surface)",
-                  borderColor: "var(--border-hairline)",
-                }}
+                className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3"
+                style={{ borderColor: "var(--border-hairline)" }}
               >
-                <div>
+                <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    {renderStatusIcon(activeRun.status)}
-                    <span className="font-mono text-sm font-semibold">{activeRun.run_id}</span>
-                    <span
-                      className="rounded px-2 py-0.5 text-[11px] font-medium"
-                      style={{ backgroundColor: "var(--bg-subtle)" }}
-                    >
+                    {statusIcon(activeRun.status)}
+                    <span className="font-mono text-xs font-semibold">{activeRun.run_id}</span>
+                    <span className="text-xs" style={{ color: "var(--text-muted)" }}>
                       {activeRun.device_model ?? activeRun.device_serial}
                     </span>
                   </div>
-                  <div className="mt-1 font-mono text-[11px]" style={{ color: "var(--text-muted)" }}>
+                  <div
+                    className="mt-0.5 truncate font-mono text-[11px]"
+                    style={{ color: "var(--text-muted)" }}
+                  >
                     {activeRun.destination}
                   </div>
                 </div>
@@ -251,16 +246,17 @@ export function HistoryView({
                     type="button"
                     disabled={verifying || !selectedDevice || selectedDevice.state !== "online"}
                     onClick={() => handleReverify(activeRun)}
-                    className="flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition hover:opacity-80 disabled:opacity-40"
-                    style={{ borderColor: "var(--border-hairline)" }}
+                    className="flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-[var(--bg-hover)] disabled:opacity-40"
+                    style={{ borderColor: "var(--border-strong)" }}
                   >
-                    <ShieldCheck className="h-3.5 w-3.5" style={{ color: "var(--accent-text)" }} />
-                    {t.historyRunStandaloneVerify}
+                    <ShieldCheck className="h-3.5 w-3.5 text-[var(--accent-text)]" />
+                    {t.historyReverify}
                   </button>
                   <button
                     type="button"
                     onClick={() => handleDelete(activeRun.run_id)}
-                    className="flex items-center gap-1 rounded-lg border border-red-500/30 px-2.5 py-1.5 text-xs text-red-600 transition hover:bg-red-500/10 dark:text-red-400"
+                    className="flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs text-red-500 hover:bg-red-500/10"
+                    style={{ borderColor: "var(--border-hairline)" }}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     {t.historyDelete}
@@ -269,11 +265,8 @@ export function HistoryView({
               </div>
 
               <div
-                className="flex gap-1 border-b px-5 pt-2"
-                style={{
-                  backgroundColor: "var(--bg-surface)",
-                  borderColor: "var(--border-hairline)",
-                }}
+                className="flex gap-4 border-b px-5"
+                style={{ borderColor: "var(--border-hairline)" }}
               >
                 {(
                   [
@@ -289,7 +282,7 @@ export function HistoryView({
                     onClick={() => {
                       setTab(item.id);
                     }}
-                    className={`border-b-2 px-3 py-2 text-xs font-medium ${
+                    className={`border-b-2 py-2 text-xs font-medium ${
                       tab === item.id
                         ? "border-[var(--accent)] text-[var(--accent-text)]"
                         : "border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]"
@@ -302,116 +295,84 @@ export function HistoryView({
 
               <div className="flex-1 overflow-y-auto p-5">
                 {tab === "summary" && (
-                  <div className="space-y-5">
+                  <div className="max-w-3xl space-y-5">
                     {activeRun.verification && (
-                      <div className="space-y-3">
-                        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-                          {[
-                            {
-                              label: t.historyMatched,
-                              val: `${activeRun.verification.matched_files} (${formatBytes(activeRun.verification.matched_bytes)})`,
-                            },
-                            {
-                              label: t.historyMissing,
-                              val: String(activeRun.verification.missing_on_local.length),
-                            },
-                            {
-                              label: t.historySizeMismatch,
-                              val: String(activeRun.verification.size_mismatches.length),
-                            },
-                            {
-                              label: t.historyChecksumMismatch,
-                              val: String(activeRun.verification.checksum_mismatches.length),
-                            },
-                            {
-                              label: t.historyExtraHost,
-                              val: String(activeRun.verification.extra_on_local.length),
-                            },
-                            {
-                              label: t.historyDeviceSkips,
-                              val: String(activeRun.verification.skipped_on_device.length),
-                            },
-                          ].map((kpi) => (
-                            <div
-                              key={kpi.label}
-                              className="rounded-lg border p-3"
-                              style={{
-                                backgroundColor: "var(--bg-surface)",
-                                borderColor: "var(--border-hairline)",
-                              }}
-                            >
-                              <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                                {kpi.label}
-                              </div>
-                              <div className="mt-1 text-sm font-semibold tabular-nums">
-                                {kpi.val}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
+                      <div
+                        className="divide-y border-y text-xs"
+                        style={{ borderColor: "var(--border-hairline)" }}
+                      >
+                        {[
+                          [
+                            t.historyMatched,
+                            `${activeRun.verification.matched_files} (${formatBytes(activeRun.verification.matched_bytes)})`,
+                          ],
+                          [t.historyMissing, String(activeRun.verification.missing_on_local.length)],
+                          [t.historySizeMismatch, String(activeRun.verification.size_mismatches.length)],
+                          [
+                            t.historyChecksumMismatch,
+                            String(activeRun.verification.checksum_mismatches.length),
+                          ],
+                          [t.historyExtraHost, String(activeRun.verification.extra_on_local.length)],
+                          [
+                            t.historyDeviceSkips,
+                            String(activeRun.verification.skipped_on_device.length),
+                          ],
+                        ].map(([label, val]) => (
+                          <div
+                            key={label}
+                            className="flex items-center justify-between py-2"
+                            style={{ borderColor: "var(--border-hairline)" }}
+                          >
+                            <span style={{ color: "var(--text-secondary)" }}>{label}</span>
+                            <span className="font-medium tabular-nums">{val}</span>
+                          </div>
+                        ))}
                       </div>
                     )}
 
                     {activeRun.backup && (
-                      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+                      <div
+                        className="divide-y border-y text-xs"
+                        style={{ borderColor: "var(--border-hairline)" }}
+                      >
                         {[
-                          {
-                            label: t.historyCopied,
-                            val: `${activeRun.backup.files_copied} (${formatBytes(activeRun.backup.bytes_copied)})`,
-                          },
-                          {
-                            label: t.historySkippedUnchanged,
-                            val: `${activeRun.backup.files_skipped_unchanged} (${formatBytes(activeRun.backup.bytes_skipped_unchanged)})`,
-                          },
-                          {
-                            label: t.historyFastStreams,
-                            val: String(activeRun.backup.fast_dir_streams),
-                          },
-                          {
-                            label: t.historyIsolatedDirs,
-                            val: String(activeRun.backup.isolated_error_dirs),
-                          },
-                          {
-                            label: t.historyCaseCollisions,
-                            val: String(activeRun.backup.case_collisions.length),
-                          },
-                          {
-                            label: t.historyMirrorActions,
-                            val: `${activeRun.backup.mirror_actions.length} (${formatDuration(activeRun.backup.duration_ms)})`,
-                          },
-                        ].map((stat) => (
+                          [
+                            t.historyCopied,
+                            `${activeRun.backup.files_copied} (${formatBytes(activeRun.backup.bytes_copied)})`,
+                          ],
+                          [
+                            t.historySkippedUnchanged,
+                            `${activeRun.backup.files_skipped_unchanged} (${formatBytes(activeRun.backup.bytes_skipped_unchanged)})`,
+                          ],
+                          [t.historyFastStreams, String(activeRun.backup.fast_dir_streams)],
+                          [t.historyIsolatedDirs, String(activeRun.backup.isolated_error_dirs)],
+                          [t.historyCaseCollisions, String(activeRun.backup.case_collisions.length)],
+                          [
+                            t.historyMirrorActions,
+                            `${activeRun.backup.mirror_actions.length} · ${formatDuration(activeRun.backup.duration_ms)}`,
+                          ],
+                        ].map(([label, val]) => (
                           <div
-                            key={stat.label}
-                            className="rounded-lg border p-3"
-                            style={{
-                              backgroundColor: "var(--bg-surface)",
-                              borderColor: "var(--border-hairline)",
-                            }}
+                            key={label}
+                            className="flex items-center justify-between py-2"
+                            style={{ borderColor: "var(--border-hairline)" }}
                           >
-                            <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                              {stat.label}
-                            </div>
-                            <div className="mt-1 text-sm font-semibold tabular-nums">
-                              {stat.val}
-                            </div>
+                            <span style={{ color: "var(--text-secondary)" }}>{label}</span>
+                            <span className="font-medium tabular-nums">{val}</span>
                           </div>
                         ))}
                       </div>
                     )}
 
                     {activeRun.backup && activeRun.backup.mirror_actions.length > 0 && (
-                      <div
-                        className="rounded-lg border p-3.5 text-xs"
-                        style={{
-                          backgroundColor: "var(--bg-surface)",
-                          borderColor: "var(--border-hairline)",
-                        }}
-                      >
-                        <div className="mb-2 font-semibold">{t.historyMirrorActions}</div>
-                        <div className="space-y-1 font-mono text-[11px]">
+                      <div className="space-y-1.5 text-xs">
+                        <div className="font-medium" style={{ color: "var(--text-secondary)" }}>
+                          {t.historyMirrorActions}
+                        </div>
+                        <div className="space-y-1 font-mono text-[11px]" style={{ color: "var(--text-muted)" }}>
                           {activeRun.backup.mirror_actions.map((m) => (
-                            <div key={m.relative_path}>
-                              {m.relative_path} ({formatBytes(m.size_bytes)}) -&gt;{" "}
+                            <div key={m.relative_path} className="break-all">
+                              {m.relative_path} ({formatBytes(m.size_bytes)}) →{" "}
                               {m.moved_to ?? "deleted"}
                             </div>
                           ))}
@@ -422,79 +383,52 @@ export function HistoryView({
                 )}
 
                 {tab === "skipped" && (
-                  <div
-                    className="rounded-lg border p-3 font-mono text-xs"
-                    style={{
-                      backgroundColor: "var(--bg-surface)",
-                      borderColor: "var(--border-hairline)",
-                    }}
-                  >
+                  <div className="space-y-1 font-mono text-xs">
                     {skippedItems.length === 0 ? (
                       <span style={{ color: "var(--text-muted)" }}>0</span>
                     ) : (
-                      <div className="space-y-1.5">
-                        {skippedItems.map((sk) => (
-                          <div
-                            key={sk.path}
-                            className="flex flex-wrap items-center justify-between gap-2 border-b pb-1.5 last:border-b-0"
-                            style={{ borderColor: "var(--border-hairline)" }}
-                          >
-                            <span>{sk.path}</span>
-                            <span className="rounded bg-amber-500/15 px-2 py-0.5 text-[10px] text-amber-700 dark:text-amber-300">
-                              {sk.reason.kind}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
+                      skippedItems.map((sk) => (
+                        <div
+                          key={sk.path}
+                          className="flex items-center justify-between gap-2 border-b py-1.5"
+                          style={{ borderColor: "var(--border-hairline)" }}
+                        >
+                          <span className="break-all">{sk.path}</span>
+                          <span className="shrink-0 text-[11px] text-amber-600 dark:text-amber-400">
+                            {sk.reason.kind}
+                          </span>
+                        </div>
+                      ))
                     )}
                   </div>
                 )}
 
                 {tab === "excluded" && (
-                  <div
-                    className="rounded-lg border p-3 font-mono text-xs"
-                    style={{
-                      backgroundColor: "var(--bg-surface)",
-                      borderColor: "var(--border-hairline)",
-                    }}
-                  >
+                  <div className="space-y-1 font-mono text-xs">
                     {excludedItems.length === 0 ? (
                       <span style={{ color: "var(--text-muted)" }}>0</span>
                     ) : (
-                      <div className="space-y-1.5">
-                        {excludedItems.map((ex) => (
-                          <div
-                            key={ex.path}
-                            className="flex flex-wrap items-center justify-between gap-2 border-b pb-1.5 last:border-b-0"
-                            style={{ borderColor: "var(--border-hairline)" }}
-                          >
-                            <span>{ex.path}</span>
-                            <span
-                              className="rounded px-2 py-0.5 text-[10px]"
-                              style={{ backgroundColor: "var(--bg-subtle)" }}
-                            >
-                              {ex.reason.kind === "virtual_kernel_fs" &&
-                                `virtual fs (${ex.reason.fstype})`}
-                              {ex.reason.kind === "duplicate_mount" &&
-                                `duplicate of ${ex.reason.canonical}`}
-                              {ex.reason.kind === "symlink_alias" &&
-                                `symlink -> ${ex.reason.target ?? "?"}`}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
+                      excludedItems.map((ex) => (
+                        <div
+                          key={ex.path}
+                          className="flex items-center justify-between gap-2 border-b py-1.5"
+                          style={{ borderColor: "var(--border-hairline)" }}
+                        >
+                          <span className="break-all">{ex.path}</span>
+                          <span className="shrink-0 text-[11px]" style={{ color: "var(--text-muted)" }}>
+                            {ex.reason.kind === "virtual_kernel_fs" && ex.reason.fstype}
+                            {ex.reason.kind === "duplicate_mount" && `→ ${ex.reason.canonical}`}
+                            {ex.reason.kind === "symlink_alias" &&
+                              `→ ${ex.reason.target ?? "?"}`}
+                          </span>
+                        </div>
+                      ))
                     )}
                   </div>
                 )}
 
                 {tab === "markdown" && (
-                  <pre
-                    className="overflow-x-auto whitespace-pre-wrap rounded-lg border p-4 font-mono text-xs leading-relaxed"
-                    style={{
-                      backgroundColor: "var(--bg-surface)",
-                      borderColor: "var(--border-hairline)",
-                    }}
-                  >
+                  <pre className="whitespace-pre-wrap font-mono text-xs leading-relaxed">
                     {markdown}
                   </pre>
                 )}

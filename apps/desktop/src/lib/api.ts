@@ -12,6 +12,8 @@ import type {
   DroidArkConfig,
   FilePreview,
   InstallOutcome,
+  LocalDirEntry,
+  LocalQuickPaths,
   Locale,
   QuickStorageRoot,
   RemoteDirEntry,
@@ -129,6 +131,24 @@ export const api = {
     knownSizeBytes: number,
   ): Promise<FilePreview> =>
     invoke<FilePreview>("files_preview", { serial, remoteFile, knownSizeBytes }),
+
+  localQuickPaths: (): Promise<LocalQuickPaths> =>
+    invoke<LocalQuickPaths>("local_quick_paths"),
+
+  localListDir: (path: string): Promise<LocalDirEntry[]> =>
+    invoke<LocalDirEntry[]>("local_list_dir", { path }),
+
+  localMkdir: async (path: string): Promise<void> => {
+    await invoke("local_mkdir", { path });
+  },
+
+  localRename: async (from: string, to: string): Promise<void> => {
+    await invoke("local_rename", { from, to });
+  },
+
+  localOpenInFileManager: async (path: string): Promise<void> => {
+    await invoke("local_open_in_file_manager", { path });
+  },
 
   listenCoreEvents: (handler: (event: CoreEvent) => void): Promise<UnlistenFn> =>
     listen<CoreEvent>("droidark://event", (ev) => {

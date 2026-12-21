@@ -91,6 +91,23 @@ export interface QuickStorageRoot {
   label: string;
 }
 
+export interface LocalDirEntry {
+  name: string;
+  path: string;
+  is_dir: boolean;
+  size_bytes: number;
+  mtime_secs: number;
+  is_archive: boolean;
+}
+
+export interface LocalQuickPaths {
+  default_dir: string;
+  home: string | null;
+  desktop: string | null;
+  documents: string | null;
+  downloads: string | null;
+}
+
 export type ScanScope =
   | { kind: "all_user_storage" }
   | { kind: "full_root" }

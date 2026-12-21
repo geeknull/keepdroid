@@ -2,36 +2,38 @@
 
 :root {
   color-scheme: light;
-  --bg-canvas: #f5f6f8;
+  --bg-window: #f6f6f7;
+  --bg-sidebar: #ececee;
   --bg-surface: #ffffff;
-  --bg-subtle: #eef1f5;
-  --bg-sidebar: #f0f2f5;
-  --border-hairline: #dde2ea;
-  --border-strong: #c5cedb;
-  --text-primary: #111827;
-  --text-secondary: #4b5563;
-  --text-muted: #6b7280;
-  --accent: #0f766e;
-  --accent-hover: #0d625c;
-  --accent-soft: #e6f4f2;
-  --accent-text: #0f766e;
+  --bg-subtle: #f1f1f4;
+  --bg-hover: rgba(0, 0, 0, 0.04);
+  --border-hairline: #e1e1e5;
+  --border-strong: #cdced4;
+  --text-primary: #1d1d1f;
+  --text-secondary: #515155;
+  --text-muted: #86868b;
+  --accent: #007aff;
+  --accent-hover: #0066d6;
+  --accent-soft: rgba(0, 122, 255, 0.12);
+  --accent-text: #0066d6;
 }
 
 .dark {
   color-scheme: dark;
-  --bg-canvas: #0d1117;
-  --bg-surface: #151b23;
-  --bg-subtle: #1c2430;
-  --bg-sidebar: #11161d;
-  --border-hairline: #273140;
-  --border-strong: #374558;
-  --text-primary: #f1f5f9;
-  --text-secondary: #cbd5e1;
-  --text-muted: #94a3b8;
-  --accent: #14b8a6;
-  --accent-hover: #2dd4bf;
-  --accent-soft: rgba(20, 184, 166, 0.14);
-  --accent-text: #5eead4;
+  --bg-window: #242426;
+  --bg-sidebar: #1e1e20;
+  --bg-surface: #171719;
+  --bg-subtle: #2b2b2e;
+  --bg-hover: rgba(255, 255, 255, 0.05);
+  --border-hairline: #323236;
+  --border-strong: #45454a;
+  --text-primary: #f2f2f7;
+  --text-secondary: #b4b4ba;
+  --text-muted: #82828a;
+  --accent: #0a84ff;
+  --accent-hover: #3399ff;
+  --accent-soft: rgba(10, 132, 255, 0.18);
+  --accent-text: #5caeff;
 }
 
 html,
@@ -40,13 +42,14 @@ body,
   height: 100%;
   margin: 0;
   padding: 0;
-  background-color: var(--bg-canvas);
+  background-color: var(--bg-window);
   color: var(--text-primary);
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI",
-    "Helvetica Neue", sans-serif;
-  font-size: 14px;
-  line-height: 1.45;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue",
+    sans-serif;
+  font-size: 13px;
+  line-height: 1.4;
   overflow: hidden;
+  -webkit-font-smoothing: antialiased;
 }
 
 .tabular-nums {
@@ -54,8 +57,8 @@ body,
 }
 
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
 }
 
 ::-webkit-scrollbar-track {

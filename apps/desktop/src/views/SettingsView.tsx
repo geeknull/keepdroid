@@ -1,12 +1,5 @@
 import { useEffect, useState } from "react";
-import {
-  CheckCircle2,
-  Download,
-  FolderInput,
-  Save,
-  AlertCircle,
-  Globe,
-} from "lucide-react";
+import { AlertCircle, CheckCircle2, Download, FolderInput } from "lucide-react";
 
 import type { TranslationKeys } from "../i18n/translations";
 import { api, errorMessage } from "../lib/api";
@@ -45,7 +38,6 @@ export function SettingsView({
   );
   const [proxyUrl, setProxyUrl] = useState(config.proxy_url ?? "");
   const [candidateUrls, setCandidateUrls] = useState<DownloadSourceInfo[]>([]);
-
   const [installing, setInstalling] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -107,10 +99,7 @@ export function SettingsView({
         locale,
       );
       await onAdbUpdated();
-      setFeedback({
-        ok: true,
-        text: `${outcome.version} -> ${outcome.adb_path}`,
-      });
+      setFeedback({ ok: true, text: `${outcome.version} → ${outcome.adb_path}` });
     } catch (err) {
       setFeedback({ ok: false, text: errorMessage(err) });
     } finally {
@@ -125,44 +114,54 @@ export function SettingsView({
       if (!picked) return;
       const outcome = await api.importAdb(picked);
       await onAdbUpdated();
-      setFeedback({
-        ok: true,
-        text: `${outcome.version} -> ${outcome.adb_path}`,
-      });
+      setFeedback({ ok: true, text: `${outcome.version} → ${outcome.adb_path}` });
     } catch (err) {
       setFeedback({ ok: false, text: errorMessage(err) });
     }
   };
 
   return (
-    <div className="h-full overflow-y-auto px-6 py-5">
-      <div className="mx-auto max-w-4xl space-y-5">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">{t.settingsTitle}</h1>
-          <p className="mt-0.5 text-xs" style={{ color: "var(--text-secondary)" }}>
-            {t.settingsSubtitle}
-          </p>
-        </div>
-
-        {/* Appearance & Language */}
-        <section
-          className="space-y-4 rounded-xl border p-5"
-          style={{
-            backgroundColor: "var(--bg-surface)",
-            borderColor: "var(--border-hairline)",
-          }}
+    <div
+      className="h-full overflow-y-auto"
+      style={{ backgroundColor: "var(--bg-surface)" }}
+    >
+      <div
+        className="flex h-10 items-center justify-between border-b px-5"
+        style={{
+          backgroundColor: "var(--bg-window)",
+          borderColor: "var(--border-hairline)",
+        }}
+      >
+        <span className="text-xs font-semibold">{t.settingsTitle}</span>
+        <button
+          type="button"
+          onClick={handleSave}
+          className="rounded-md px-3 py-1 text-xs font-medium text-white hover:opacity-90"
+          style={{ backgroundColor: "var(--accent)" }}
         >
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--text-muted)" }}>
-            <Globe className="h-3.5 w-3.5" />
-            {t.settingsGeneral}
-          </div>
+          {t.settingsSaveBtn}
+        </button>
+      </div>
 
-          <div className="grid gap-4 md:grid-cols-2">
-            <div>
-              <label className="mb-1.5 block text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
-                {t.settingsLanguage}
-              </label>
-              <div className="grid grid-cols-2 gap-2">
+      <div className="mx-auto max-w-2xl space-y-6 px-6 py-6">
+        {/* General */}
+        <section className="space-y-2">
+          <h2 className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
+            {t.settingsAppearance}
+          </h2>
+          <div
+            className="divide-y rounded-lg border"
+            style={{
+              backgroundColor: "var(--bg-window)",
+              borderColor: "var(--border-hairline)",
+            }}
+          >
+            <div className="flex items-center justify-between px-4 py-2.5 text-xs">
+              <span>{t.settingsLanguage}</span>
+              <div
+                className="flex rounded-md p-0.5"
+                style={{ backgroundColor: "var(--bg-subtle)" }}
+              >
                 {(
                   [
                     { id: "zh-CN" as const, label: "简体中文" },
@@ -175,11 +174,11 @@ export function SettingsView({
                     onClick={() => {
                       setLocale(item.id);
                     }}
-                    className="rounded-lg border px-3 py-2 text-xs font-medium transition"
-                    style={{
-                      borderColor: locale === item.id ? "var(--accent)" : "var(--border-hairline)",
-                      backgroundColor: locale === item.id ? "var(--accent-soft)" : "var(--bg-canvas)",
-                    }}
+                    className={`rounded px-2.5 py-1 text-[11px] font-medium ${
+                      locale === item.id
+                        ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
+                        : "text-[var(--text-muted)]"
+                    }`}
                   >
                     {item.label}
                   </button>
@@ -187,11 +186,15 @@ export function SettingsView({
               </div>
             </div>
 
-            <div>
-              <label className="mb-1.5 block text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
-                {t.settingsTheme}
-              </label>
-              <div className="grid grid-cols-3 gap-2">
+            <div
+              className="flex items-center justify-between px-4 py-2.5 text-xs"
+              style={{ borderColor: "var(--border-hairline)" }}
+            >
+              <span>{t.settingsTheme}</span>
+              <div
+                className="flex rounded-md p-0.5"
+                style={{ backgroundColor: "var(--bg-subtle)" }}
+              >
                 {(
                   [
                     { id: "system" as const, label: t.themeSystem },
@@ -205,11 +208,11 @@ export function SettingsView({
                     onClick={() => {
                       setTheme(item.id);
                     }}
-                    className="rounded-lg border px-2.5 py-2 text-xs font-medium transition"
-                    style={{
-                      borderColor: theme === item.id ? "var(--accent)" : "var(--border-hairline)",
-                      backgroundColor: theme === item.id ? "var(--accent-soft)" : "var(--bg-canvas)",
-                    }}
+                    className={`rounded px-2.5 py-1 text-[11px] font-medium ${
+                      theme === item.id
+                        ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
+                        : "text-[var(--text-muted)]"
+                    }`}
                   >
                     {item.label}
                   </button>
@@ -219,206 +222,181 @@ export function SettingsView({
           </div>
         </section>
 
-        {/* ADB Discovery & Guided China/Global Installer */}
-        <section
-          className="space-y-4 rounded-xl border p-5"
-          style={{
-            backgroundColor: "var(--bg-surface)",
-            borderColor: "var(--border-hairline)",
-          }}
-        >
-          <div className="text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--text-muted)" }}>
-            {t.settingsAdbSection}
-          </div>
-
+        {/* ADB */}
+        <section className="space-y-2">
+          <h2 className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
+            {t.settingsAdb}
+          </h2>
           <div
-            className="grid gap-3 rounded-lg border p-3.5 text-xs md:grid-cols-3"
+            className="divide-y rounded-lg border text-xs"
             style={{
-              backgroundColor: "var(--bg-canvas)",
+              backgroundColor: "var(--bg-window)",
               borderColor: "var(--border-hairline)",
             }}
           >
-            <div>
-              <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                {t.settingsAdbStatus}
-              </div>
-              <div className="mt-1 break-all font-mono text-[11px]">
+            <div className="flex items-center justify-between gap-4 px-4 py-2.5">
+              <span className="shrink-0" style={{ color: "var(--text-secondary)" }}>
+                {t.settingsAdbBinary}
+              </span>
+              <span className="truncate font-mono text-[11px]">
                 {adbStatus?.path ?? t.topAdbMissing}
-              </div>
+                {adbStatus?.source ? ` (${adbStatus.source})` : ""}
+              </span>
             </div>
-            <div>
-              <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                {t.settingsAdbSource}
-              </div>
-              <div className="mt-1 font-medium">{adbStatus?.source ?? "-"}</div>
-            </div>
-            <div>
-              <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+
+            <div
+              className="flex items-center justify-between gap-4 px-4 py-2.5"
+              style={{ borderColor: "var(--border-hairline)" }}
+            >
+              <span className="shrink-0" style={{ color: "var(--text-secondary)" }}>
                 {t.settingsAdbVersion}
-              </div>
-              <div className="mt-1">{adbStatus?.version ?? "-"}</div>
-            </div>
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
-              {t.settingsAdbCustomPath}
-            </label>
-            <input
-              type="text"
-              value={adbPath}
-              onChange={(e) => {
-                setAdbPath(e.target.value);
-              }}
-              placeholder="/opt/homebrew/bin/adb"
-              className="w-full rounded-lg border px-3 py-2 font-mono text-xs outline-none focus:ring-2 focus:ring-teal-500/30"
-              style={{
-                backgroundColor: "var(--bg-canvas)",
-                borderColor: "var(--border-hairline)",
-              }}
-            />
-          </div>
-
-          <div className="space-y-2">
-            <label className="block text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
-              {t.settingsChannel}
-            </label>
-            <div className="grid gap-2 md:grid-cols-2">
-              {(
-                [
-                  { id: "auto" as const, label: t.channelAuto },
-                  { id: "china_fast" as const, label: t.channelChina },
-                  { id: "global_official" as const, label: t.channelGlobal },
-                  { id: "custom_url" as const, label: t.channelCustom },
-                ]
-              ).map((ch) => (
-                <button
-                  key={ch.id}
-                  type="button"
-                  onClick={() => {
-                    setChannelKind(ch.id);
-                  }}
-                  className="rounded-lg border px-3 py-2 text-left text-xs transition"
-                  style={{
-                    borderColor: channelKind === ch.id ? "var(--accent)" : "var(--border-hairline)",
-                    backgroundColor:
-                      channelKind === ch.id ? "var(--accent-soft)" : "var(--bg-canvas)",
-                  }}
-                >
-                  {ch.label}
-                </button>
-              ))}
+              </span>
+              <span className="truncate text-[11px]">{adbStatus?.version ?? "—"}</span>
             </div>
 
-            {channelKind === "custom_url" && (
+            <div
+              className="flex items-center justify-between gap-4 px-4 py-2.5"
+              style={{ borderColor: "var(--border-hairline)" }}
+            >
+              <label className="shrink-0" style={{ color: "var(--text-secondary)" }}>
+                {t.settingsAdbCustomPath}
+              </label>
               <input
                 type="text"
-                value={customUrl}
+                value={adbPath}
                 onChange={(e) => {
-                  setCustomUrl(e.target.value);
+                  setAdbPath(e.target.value);
                 }}
-                placeholder={t.settingsCustomUrlPlaceholder}
-                className="mt-2 w-full rounded-lg border px-3 py-2 font-mono text-xs outline-none focus:ring-2 focus:ring-teal-500/30"
+                placeholder="/opt/homebrew/bin/adb"
+                className="w-72 rounded border px-2.5 py-1 font-mono text-[11px] outline-none focus:border-[var(--accent)]"
                 style={{
-                  backgroundColor: "var(--bg-canvas)",
+                  backgroundColor: "var(--bg-surface)",
                   borderColor: "var(--border-hairline)",
                 }}
               />
-            )}
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs font-medium" style={{ color: "var(--text-secondary)" }}>
-              {t.settingsProxy}
-            </label>
-            <input
-              type="text"
-              value={proxyUrl}
-              onChange={(e) => {
-                setProxyUrl(e.target.value);
-              }}
-              placeholder={t.settingsProxyPlaceholder}
-              className="w-full rounded-lg border px-3 py-2 font-mono text-xs outline-none focus:ring-2 focus:ring-teal-500/30"
-              style={{
-                backgroundColor: "var(--bg-canvas)",
-                borderColor: "var(--border-hairline)",
-              }}
-            />
-          </div>
-
-          {candidateUrls.length > 0 && (
-            <div
-              className="rounded-lg border p-3 text-[11px]"
-              style={{
-                backgroundColor: "var(--bg-canvas)",
-                borderColor: "var(--border-hairline)",
-              }}
-            >
-              <div className="mb-1 font-medium" style={{ color: "var(--text-secondary)" }}>
-                {t.settingsCandidateUrls}:
-              </div>
-              <ul className="space-y-1 font-mono" style={{ color: "var(--text-muted)" }}>
-                {candidateUrls.map((u) => (
-                  <li key={u.url} className="break-all">
-                    • {u.label}: {u.url}
-                  </li>
-                ))}
-              </ul>
             </div>
-          )}
 
-          <div className="flex flex-wrap items-center gap-2.5 pt-1">
-            <button
-              type="button"
-              disabled={installing}
-              onClick={handleInstall}
-              className="flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-40"
-              style={{ backgroundColor: "var(--accent)" }}
-            >
-              <Download className="h-3.5 w-3.5" />
-              {installing ? t.settingsInstallingBtn : t.settingsInstallBtn}
-            </button>
-
-            <button
-              type="button"
-              onClick={handleImport}
-              className="flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-medium transition hover:opacity-80"
+            <div
+              className="space-y-2 px-4 py-3"
               style={{ borderColor: "var(--border-hairline)" }}
             >
-              <FolderInput className="h-3.5 w-3.5" />
-              {t.settingsImportBtn}
-            </button>
+              <div className="flex items-center justify-between gap-4">
+                <label className="shrink-0" style={{ color: "var(--text-secondary)" }}>
+                  {t.settingsChannel}
+                </label>
+                <select
+                  value={channelKind}
+                  onChange={(e) => {
+                    setChannelKind(e.target.value as ChannelKind);
+                  }}
+                  className="w-72 rounded border px-2 py-1 text-xs outline-none"
+                  style={{
+                    backgroundColor: "var(--bg-surface)",
+                    borderColor: "var(--border-hairline)",
+                  }}
+                >
+                  <option value="auto">{t.channelAuto}</option>
+                  <option value="china_fast">{t.channelChina}</option>
+                  <option value="global_official">{t.channelGlobal}</option>
+                  <option value="custom_url">{t.channelCustom}</option>
+                </select>
+              </div>
+
+              {channelKind === "custom_url" && (
+                <input
+                  type="text"
+                  value={customUrl}
+                  onChange={(e) => {
+                    setCustomUrl(e.target.value);
+                  }}
+                  placeholder="https://.../platform-tools-latest-darwin.zip"
+                  className="w-full rounded border px-2.5 py-1 font-mono text-[11px] outline-none"
+                  style={{
+                    backgroundColor: "var(--bg-surface)",
+                    borderColor: "var(--border-hairline)",
+                  }}
+                />
+              )}
+
+              {candidateUrls.length > 0 && (
+                <ul className="space-y-0.5 pt-1 font-mono text-[10px]" style={{ color: "var(--text-muted)" }}>
+                  {candidateUrls.map((u) => (
+                    <li key={u.url} className="truncate">
+                      {u.label}: {u.url}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div
+              className="flex items-center justify-between gap-4 px-4 py-2.5"
+              style={{ borderColor: "var(--border-hairline)" }}
+            >
+              <label className="shrink-0" style={{ color: "var(--text-secondary)" }}>
+                {t.settingsProxy}
+              </label>
+              <input
+                type="text"
+                value={proxyUrl}
+                onChange={(e) => {
+                  setProxyUrl(e.target.value);
+                }}
+                placeholder={t.settingsProxyPlaceholder}
+                className="w-72 rounded border px-2.5 py-1 font-mono text-[11px] outline-none focus:border-[var(--accent)]"
+                style={{
+                  backgroundColor: "var(--bg-surface)",
+                  borderColor: "var(--border-hairline)",
+                }}
+              />
+            </div>
+
+            <div
+              className="flex items-center gap-2 px-4 py-3"
+              style={{ borderColor: "var(--border-hairline)" }}
+            >
+              <button
+                type="button"
+                disabled={installing}
+                onClick={handleInstall}
+                className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-40"
+                style={{ backgroundColor: "var(--accent)" }}
+              >
+                <Download className="h-3.5 w-3.5" />
+                {installing ? t.settingsInstallingBtn : t.settingsInstallBtn}
+              </button>
+              <button
+                type="button"
+                onClick={handleImport}
+                className="flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-[var(--bg-hover)]"
+                style={{
+                  backgroundColor: "var(--bg-surface)",
+                  borderColor: "var(--border-strong)",
+                }}
+              >
+                <FolderInput className="h-3.5 w-3.5" />
+                {t.settingsImportBtn}
+              </button>
+            </div>
           </div>
         </section>
 
         {feedback && (
           <div
-            className={`flex items-center gap-2 rounded-lg border p-3 text-xs ${
+            className={`flex items-center gap-2 rounded-lg border px-3.5 py-2.5 text-xs ${
               feedback.ok
                 ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
                 : "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300"
             }`}
           >
             {feedback.ok ? (
-              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
             ) : (
-              <AlertCircle className="h-4 w-4 shrink-0" />
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
             )}
             <span className="break-all">{feedback.text}</span>
           </div>
         )}
-
-        <div className="flex justify-end">
-          <button
-            type="button"
-            onClick={handleSave}
-            className="flex items-center gap-1.5 rounded-lg px-5 py-2 text-xs font-medium text-white transition hover:opacity-90"
-            style={{ backgroundColor: "var(--accent)" }}
-          >
-            <Save className="h-3.5 w-3.5" />
-            {t.settingsSaveBtn}
-          </button>
-        </div>
       </div>
     </div>
   );

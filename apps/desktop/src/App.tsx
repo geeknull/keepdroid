@@ -1,15 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  FolderOpen,
-  HardDriveDownload,
-  History,
+  ArrowLeftRight,
+  Clock,
   Languages,
   Moon,
   RefreshCw,
   Settings,
   Smartphone,
   Sun,
-  Usb,
   Wifi,
 } from "lucide-react";
 
@@ -26,12 +24,11 @@ import type {
   RunRecord,
   ThemePreference,
 } from "./types/droidark";
-import { BackupView } from "./views/BackupView";
-import { FilesView } from "./views/FilesView";
 import { HistoryView } from "./views/HistoryView";
 import { SettingsView } from "./views/SettingsView";
+import { WorkbenchView } from "./views/WorkbenchView";
 
-type NavTab = "backup" | "history" | "files" | "settings";
+type NavTab = "workspace" | "history" | "settings";
 
 const DEFAULT_CONFIG: DroidArkConfig = {
   locale: "zh-CN",
@@ -53,7 +50,7 @@ function applyThemeClass(theme: ThemePreference): void {
 }
 
 export default function App() {
-  const [nav, setNav] = useState<NavTab>("backup");
+  const [nav, setNav] = useState<NavTab>("workspace");
   const [config, setConfig] = useState<DroidArkConfig>(DEFAULT_CONFIG);
   const [adbStatus, setAdbStatus] = useState<AdbStatus | null>(null);
   const [devices, setDevices] = useState<DeviceInfo[]>([]);
@@ -174,53 +171,31 @@ export default function App() {
 
   const selectedDevice = devices.find((d) => d.serial === selectedSerial) ?? null;
 
-  const navItems: { id: NavTab; label: string; icon: typeof HardDriveDownload }[] = [
-    { id: "backup", label: t.navBackup, icon: HardDriveDownload },
-    { id: "history", label: t.navHistory, icon: History },
-    { id: "files", label: t.navFiles, icon: FolderOpen },
-    { id: "settings", label: t.navSettings, icon: Settings },
-  ];
-
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden">
-      {/* Top Status & Device Bar */}
+      {/* Slim Native macOS Top Toolbar */}
       <header
-        className="flex h-13 shrink-0 items-center justify-between border-b px-4"
+        className="flex h-11 shrink-0 items-center justify-between border-b px-3.5"
         style={{
-          backgroundColor: "var(--bg-surface)",
+          backgroundColor: "var(--bg-window)",
           borderColor: "var(--border-hairline)",
         }}
       >
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2">
-            <div
-              className="flex h-7 w-7 items-center justify-center rounded-lg text-xs font-bold text-white"
-              style={{ backgroundColor: "var(--accent)" }}
-            >
-              DA
-            </div>
-            <div>
-              <div className="text-sm font-semibold leading-tight">{t.appName}</div>
-              <div className="text-[10px]" style={{ color: "var(--text-muted)" }}>
-                {t.appSubtitle}
-              </div>
-            </div>
-          </div>
+        <div className="flex items-center gap-2">
+          <span className="px-1 text-xs font-semibold tracking-tight">{t.appName}</span>
+          <div className="h-4 w-px" style={{ backgroundColor: "var(--border-hairline)" }} />
 
-          <div className="mx-1 h-5 w-px" style={{ backgroundColor: "var(--border-hairline)" }} />
-
-          {/* Device Picker */}
           <div className="flex items-center gap-1.5">
-            <Smartphone className="h-4 w-4" style={{ color: "var(--text-muted)" }} />
+            <Smartphone className="h-3.5 w-3.5" style={{ color: "var(--text-muted)" }} />
             <select
               value={selectedSerial}
               onChange={(e) => {
                 setSelectedSerial(e.target.value);
               }}
-              className="rounded-md border px-2.5 py-1 text-xs outline-none"
+              className="rounded-md border px-2 py-1 text-xs outline-none"
               style={{
-                backgroundColor: "var(--bg-canvas)",
-                borderColor: "var(--border-hairline)",
+                backgroundColor: "var(--bg-surface)",
+                borderColor: "var(--border-strong)",
               }}
             >
               {devices.length === 0 ? (
@@ -235,32 +210,22 @@ export default function App() {
             </select>
 
             {selectedDevice && (
-              <span
-                className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium"
-                style={{
-                  backgroundColor: "var(--accent-soft)",
-                  color: "var(--accent-text)",
-                }}
-              >
-                {selectedDevice.connection === "wireless_tcp" ? (
-                  <Wifi className="h-3 w-3" />
-                ) : (
-                  <Usb className="h-3 w-3" />
-                )}
+              <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
                 {selectedDevice.connection === "wireless_tcp"
                   ? t.connWireless
                   : selectedDevice.connection === "emulator"
                     ? t.connEmulator
                     : t.connUsb}
-                {selectedDevice.android_version ? ` · Android ${selectedDevice.android_version}` : ""}
+                {selectedDevice.android_version
+                  ? ` · Android ${selectedDevice.android_version}`
+                  : ""}
               </span>
             )}
 
             <button
               type="button"
               onClick={refreshDevices}
-              className="rounded-md border p-1.5 transition hover:opacity-80"
-              style={{ borderColor: "var(--border-hairline)" }}
+              className="rounded-md p-1.5 hover:bg-[var(--bg-hover)]"
               title={t.topRefreshDevices}
             >
               <RefreshCw className={`h-3.5 w-3.5 ${refreshingDevices ? "animate-spin" : ""}`} />
@@ -268,52 +233,45 @@ export default function App() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => {
               setWirelessOpen(true);
             }}
-            className="flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition hover:opacity-80"
-            style={{ borderColor: "var(--border-hairline)" }}
-          >
-            <Wifi className="h-3.5 w-3.5" style={{ color: "var(--accent-text)" }} />
-            {t.topWirelessAdb}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setNav("settings");
+            className="flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-[var(--bg-hover)]"
+            style={{
+              backgroundColor: "var(--bg-surface)",
+              borderColor: "var(--border-strong)",
             }}
-            className={`rounded-md px-2 py-1 text-[11px] font-medium ${
-              adbStatus?.available
-                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
-            }`}
           >
-            {adbStatus?.available ? t.topAdbReady : t.topAdbMissing}
+            <Wifi className="h-3.5 w-3.5" style={{ color: "var(--text-secondary)" }} />
+            <span>{t.topWirelessAdb}</span>
           </button>
 
           <button
             type="button"
             onClick={toggleLocale}
-            className="flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium transition hover:opacity-80"
-            style={{ borderColor: "var(--border-hairline)" }}
+            className="flex items-center gap-1 rounded-md px-2 py-1 text-xs hover:bg-[var(--bg-hover)]"
+            style={{ color: "var(--text-secondary)" }}
             title="Switch Language"
           >
             <Languages className="h-3.5 w-3.5" />
-            {config.locale === "zh-CN" ? "EN" : "中文"}
+            <span>{config.locale === "zh-CN" ? "EN" : "中文"}</span>
           </button>
 
           <button
             type="button"
             onClick={toggleTheme}
-            className="rounded-md border p-1.5 transition hover:opacity-80"
-            style={{ borderColor: "var(--border-hairline)" }}
+            className="rounded-md p-1.5 hover:bg-[var(--bg-hover)]"
+            style={{ color: "var(--text-secondary)" }}
             title="Toggle Theme"
           >
-            {config.theme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+            {config.theme === "dark" ? (
+              <Sun className="h-3.5 w-3.5" />
+            ) : (
+              <Moon className="h-3.5 w-3.5" />
+            )}
           </button>
         </div>
       </header>
@@ -327,61 +285,77 @@ export default function App() {
         />
       )}
 
-      {/* Body: Left Rail + Active View */}
+      {/* Main Split: Slim Native Sidebar + Active Content */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <nav
-          className="flex w-48 shrink-0 flex-col justify-between border-r p-3"
+          className="flex w-40 shrink-0 flex-col justify-between border-r p-2"
           style={{
             backgroundColor: "var(--bg-sidebar)",
             borderColor: "var(--border-hairline)",
           }}
         >
-          <div className="space-y-1">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const active = nav === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    setNav(item.id);
-                    if (item.id === "history") {
-                      void refreshHistory();
-                    }
-                  }}
-                  className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium ${
-                    active
-                      ? "bg-[var(--accent-soft)] text-[var(--accent-text)]"
-                      : "bg-transparent text-[var(--text-secondary)] hover:bg-black/5 dark:hover:bg-white/5"
-                  }`}
+          <div className="space-y-0.5">
+            <button
+              type="button"
+              onClick={() => {
+                setNav("workspace");
+              }}
+              className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs font-medium ${
+                nav === "workspace"
+                  ? "bg-[var(--accent-soft)] text-[var(--accent-text)]"
+                  : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+              }`}
+            >
+              <ArrowLeftRight className="h-3.5 w-3.5 shrink-0" />
+              <span>{t.navWorkspace}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setNav("history");
+                void refreshHistory();
+              }}
+              className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs font-medium ${
+                nav === "history"
+                  ? "bg-[var(--accent-soft)] text-[var(--accent-text)]"
+                  : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+              }`}
+            >
+              <Clock className="h-3.5 w-3.5 shrink-0" />
+              <span>{t.navHistory}</span>
+              {runs.length > 0 && (
+                <span
+                  className="ml-auto text-[11px] tabular-nums"
+                  style={{ color: "var(--text-muted)" }}
                 >
-                  <Icon className="h-4 w-4 shrink-0" />
-                  <span>{item.label}</span>
-                  {item.id === "history" && runs.length > 0 && (
-                    <span
-                      className="ml-auto rounded-full px-1.5 py-0.5 text-[10px] tabular-nums"
-                      style={{ backgroundColor: "var(--bg-surface)" }}
-                    >
-                      {runs.length}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
+                  {runs.length}
+                </span>
+              )}
+            </button>
           </div>
 
-          <div className="px-2 text-[10px]" style={{ color: "var(--text-muted)" }}>
-            DroidArk v0.1.0
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setNav("settings");
+            }}
+            className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs font-medium ${
+              nav === "settings"
+                ? "bg-[var(--accent-soft)] text-[var(--accent-text)]"
+                : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+            }`}
+          >
+            <Settings className="h-3.5 w-3.5 shrink-0" />
+            <span>{t.navSettings}</span>
+          </button>
         </nav>
 
         <div className="min-w-0 flex-1 overflow-hidden">
-          {nav === "backup" && (
-            <BackupView
+          {nav === "workspace" && (
+            <WorkbenchView
               selectedDevice={selectedDevice}
               locale={config.locale}
-              defaultBackupDir={config.default_backup_dir}
               defaultIncremental={config.default_incremental_mode}
               defaultVerify={config.default_verify_level}
               events={events}
@@ -412,8 +386,6 @@ export default function App() {
               t={t}
             />
           )}
-
-          {nav === "files" && <FilesView selectedDevice={selectedDevice} t={t} />}
 
           {nav === "settings" && (
             <SettingsView
