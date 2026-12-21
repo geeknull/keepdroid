@@ -1,5 +1,15 @@
 @import "tailwindcss";
 
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--border-hairline);
+  }
+}
+
 :root {
   color-scheme: light;
   --bg-window: #f6f6f7;

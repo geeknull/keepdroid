@@ -296,7 +296,7 @@ export function HistoryView({
                   <div className="max-w-3xl space-y-5">
                     {activeRun.verification && (
                       <div
-                        className="divide-y border-y text-sm"
+                        className="divide-y divide-[var(--border-hairline)] border-y text-sm"
                         style={{ borderColor: "var(--border-hairline)" }}
                       >
                         {[
@@ -330,7 +330,7 @@ export function HistoryView({
 
                     {activeRun.backup && (
                       <div
-                        className="divide-y border-y text-sm"
+                        className="divide-y divide-[var(--border-hairline)] border-y text-sm"
                         style={{ borderColor: "var(--border-hairline)" }}
                       >
                         {[

@@ -195,7 +195,7 @@ export function SettingsView({
             {t.settingsAppearance}
           </h2>
           <div
-            className="divide-y rounded-lg border text-sm"
+            className="divide-y divide-[var(--border-hairline)] rounded-lg border text-sm"
             style={{
               backgroundColor: "var(--bg-window)",
               borderColor: "var(--border-hairline)",
@@ -277,7 +277,7 @@ export function SettingsView({
             {t.settingsAdb}
           </h2>
           <div
-            className="divide-y rounded-lg border text-sm"
+            className="divide-y divide-[var(--border-hairline)] rounded-lg border text-sm"
             style={{
               backgroundColor: "var(--bg-window)",
               borderColor: "var(--border-hairline)",
