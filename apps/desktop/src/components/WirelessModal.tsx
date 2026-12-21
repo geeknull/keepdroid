@@ -60,19 +60,19 @@ export function WirelessModal({ open, onClose, onConnected, t }: WirelessModalPr
       aria-modal="true"
     >
       <div
-        className="w-full max-w-sm rounded-xl border shadow-2xl"
+        className="w-full max-w-md rounded-xl border shadow-2xl"
         style={{
           backgroundColor: "var(--bg-surface)",
           borderColor: "var(--border-strong)",
         }}
       >
         <div
-          className="flex items-center justify-between border-b px-4 py-3"
+          className="flex items-center justify-between border-b px-5 py-3.5"
           style={{ borderColor: "var(--border-hairline)" }}
         >
           <div className="flex items-center gap-2">
             <Wifi className="h-4 w-4 text-[var(--accent-text)]" />
-            <h2 className="text-sm font-semibold">{t.wirelessTitle}</h2>
+            <h2 className="text-[15px] font-semibold">{t.wirelessTitle}</h2>
           </div>
           <button
             type="button"
@@ -80,11 +80,11 @@ export function WirelessModal({ open, onClose, onConnected, t }: WirelessModalPr
             className="rounded p-1 hover:bg-[var(--bg-hover)]"
             aria-label={t.wirelessClose}
           >
-            <X className="h-3.5 w-3.5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="space-y-3.5 p-4 text-xs">
+        <div className="space-y-4 p-5 text-[13px]">
           <p style={{ color: "var(--text-secondary)" }}>{t.wirelessDesc}</p>
 
           <div
@@ -99,7 +99,7 @@ export function WirelessModal({ open, onClose, onConnected, t }: WirelessModalPr
                   setTab(mode);
                   setFeedback(null);
                 }}
-                className={`rounded py-1 font-medium ${
+                className={`rounded py-1.5 text-[13px] font-medium ${
                   tab === mode
                     ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
                     : "text-[var(--text-muted)]"
@@ -110,9 +110,12 @@ export function WirelessModal({ open, onClose, onConnected, t }: WirelessModalPr
             ))}
           </div>
 
-          <div className="space-y-2.5">
+          <div className="space-y-3">
             <div>
-              <label className="mb-1 block text-[11px]" style={{ color: "var(--text-secondary)" }}>
+              <label
+                className="mb-1 block text-[13px]"
+                style={{ color: "var(--text-secondary)" }}
+              >
                 {t.wirelessEndpointLabel}
               </label>
               <input
@@ -126,7 +129,7 @@ export function WirelessModal({ open, onClose, onConnected, t }: WirelessModalPr
                     ? t.wirelessPairEndpointPlaceholder
                     : t.wirelessEndpointPlaceholder
                 }
-                className="w-full rounded-md border px-2.5 py-1.5 font-mono text-xs outline-none focus:border-[var(--accent)]"
+                className="w-full rounded-md border px-3 py-2 font-mono text-[13px] outline-none focus:border-[var(--accent)]"
                 style={{
                   backgroundColor: "var(--bg-window)",
                   borderColor: "var(--border-hairline)",
@@ -136,7 +139,10 @@ export function WirelessModal({ open, onClose, onConnected, t }: WirelessModalPr
 
             {tab === "pair" && (
               <div>
-                <label className="mb-1 block text-[11px]" style={{ color: "var(--text-secondary)" }}>
+                <label
+                  className="mb-1 block text-[13px]"
+                  style={{ color: "var(--text-secondary)" }}
+                >
                   {t.wirelessCodeLabel}
                 </label>
                 <input
@@ -146,7 +152,7 @@ export function WirelessModal({ open, onClose, onConnected, t }: WirelessModalPr
                     setCode(e.target.value);
                   }}
                   placeholder={t.wirelessCodePlaceholder}
-                  className="w-full rounded-md border px-2.5 py-1.5 font-mono text-xs outline-none focus:border-[var(--accent)]"
+                  className="w-full rounded-md border px-3 py-2 font-mono text-[13px] outline-none focus:border-[var(--accent)]"
                   style={{
                     backgroundColor: "var(--bg-window)",
                     borderColor: "var(--border-hairline)",
@@ -158,16 +164,16 @@ export function WirelessModal({ open, onClose, onConnected, t }: WirelessModalPr
 
           {feedback && (
             <div
-              className={`flex items-start gap-2 rounded-md border p-2.5 ${
+              className={`flex items-start gap-2 rounded-md border p-3 text-[13px] ${
                 feedback.ok
                   ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
                   : "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300"
               }`}
             >
               {feedback.ok ? (
-                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
               ) : (
-                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
               )}
               <span className="break-all">{feedback.text}</span>
             </div>
@@ -178,7 +184,7 @@ export function WirelessModal({ open, onClose, onConnected, t }: WirelessModalPr
               type="button"
               disabled={busy}
               onClick={handleDisconnect}
-              className="rounded-md border px-2.5 py-1.5 font-medium hover:bg-[var(--bg-hover)] disabled:opacity-40"
+              className="rounded-md border px-3 py-1.5 text-[13px] font-medium hover:bg-[var(--bg-hover)] disabled:opacity-40"
               style={{ borderColor: "var(--border-strong)" }}
             >
               {t.wirelessDisconnectBtn}
@@ -188,7 +194,7 @@ export function WirelessModal({ open, onClose, onConnected, t }: WirelessModalPr
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-md px-2.5 py-1.5"
+                className="rounded-md px-3 py-1.5 text-[13px]"
                 style={{ color: "var(--text-secondary)" }}
               >
                 {t.wirelessClose}
@@ -201,7 +207,7 @@ export function WirelessModal({ open, onClose, onConnected, t }: WirelessModalPr
                   (tab === "pair" && code.trim().length === 0)
                 }
                 onClick={handleAction}
-                className="rounded-md px-3.5 py-1.5 font-medium text-white hover:opacity-90 disabled:opacity-40"
+                className="rounded-md px-4 py-1.5 text-[13px] font-medium text-white hover:opacity-90 disabled:opacity-40"
                 style={{ backgroundColor: "var(--accent)" }}
               >
                 {tab === "pair" ? t.wirelessPairBtn : t.wirelessConnectBtn}

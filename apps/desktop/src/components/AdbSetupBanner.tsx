@@ -9,9 +9,9 @@ interface AdbSetupBannerProps {
 
 export function AdbSetupBanner({ onOpenSettings, t }: AdbSetupBannerProps) {
   return (
-    <div className="flex items-center justify-between gap-3 border-b border-amber-500/30 bg-amber-500/10 px-4 py-1.5 text-xs text-amber-800 dark:text-amber-200">
+    <div className="flex items-center justify-between gap-3 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-[13px] text-amber-800 dark:text-amber-200">
       <div className="flex items-center gap-2">
-        <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+        <AlertTriangle className="h-4 w-4 shrink-0" />
         <span>
           <strong>{t.adbMissingTitle}</strong> · {t.adbMissingBody}
         </span>
@@ -19,7 +19,7 @@ export function AdbSetupBanner({ onOpenSettings, t }: AdbSetupBannerProps) {
       <button
         type="button"
         onClick={onOpenSettings}
-        className="shrink-0 rounded-md bg-amber-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-amber-700"
+        className="shrink-0 rounded-md bg-amber-600 px-3 py-1 text-xs font-medium text-white hover:bg-amber-700"
       >
         {t.adbOpenSetup}
       </button>

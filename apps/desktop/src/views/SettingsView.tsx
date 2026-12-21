@@ -121,22 +121,19 @@ export function SettingsView({
   };
 
   return (
-    <div
-      className="h-full overflow-y-auto"
-      style={{ backgroundColor: "var(--bg-surface)" }}
-    >
+    <div className="h-full overflow-y-auto" style={{ backgroundColor: "var(--bg-surface)" }}>
       <div
-        className="flex h-10 items-center justify-between border-b px-5"
+        className="flex h-11 items-center justify-between border-b px-5"
         style={{
           backgroundColor: "var(--bg-window)",
           borderColor: "var(--border-hairline)",
         }}
       >
-        <span className="text-xs font-semibold">{t.settingsTitle}</span>
+        <span className="text-sm font-semibold">{t.settingsTitle}</span>
         <button
           type="button"
           onClick={handleSave}
-          className="rounded-md px-3 py-1 text-xs font-medium text-white hover:opacity-90"
+          className="rounded-md px-3.5 py-1.5 text-[13px] font-medium text-white hover:opacity-90"
           style={{ backgroundColor: "var(--accent)" }}
         >
           {t.settingsSaveBtn}
@@ -146,17 +143,17 @@ export function SettingsView({
       <div className="mx-auto max-w-2xl space-y-6 px-6 py-6">
         {/* General */}
         <section className="space-y-2">
-          <h2 className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
+          <h2 className="text-[13px] font-semibold" style={{ color: "var(--text-secondary)" }}>
             {t.settingsAppearance}
           </h2>
           <div
-            className="divide-y rounded-lg border"
+            className="divide-y rounded-lg border text-sm"
             style={{
               backgroundColor: "var(--bg-window)",
               borderColor: "var(--border-hairline)",
             }}
           >
-            <div className="flex items-center justify-between px-4 py-2.5 text-xs">
+            <div className="flex items-center justify-between px-4 py-3">
               <span>{t.settingsLanguage}</span>
               <div
                 className="flex rounded-md p-0.5"
@@ -174,7 +171,7 @@ export function SettingsView({
                     onClick={() => {
                       setLocale(item.id);
                     }}
-                    className={`rounded px-2.5 py-1 text-[11px] font-medium ${
+                    className={`rounded px-3 py-1 text-[13px] font-medium ${
                       locale === item.id
                         ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
                         : "text-[var(--text-muted)]"
@@ -187,7 +184,7 @@ export function SettingsView({
             </div>
 
             <div
-              className="flex items-center justify-between px-4 py-2.5 text-xs"
+              className="flex items-center justify-between px-4 py-3"
               style={{ borderColor: "var(--border-hairline)" }}
             >
               <span>{t.settingsTheme}</span>
@@ -208,7 +205,7 @@ export function SettingsView({
                     onClick={() => {
                       setTheme(item.id);
                     }}
-                    className={`rounded px-2.5 py-1 text-[11px] font-medium ${
+                    className={`rounded px-3 py-1 text-[13px] font-medium ${
                       theme === item.id
                         ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
                         : "text-[var(--text-muted)]"
@@ -224,38 +221,38 @@ export function SettingsView({
 
         {/* ADB */}
         <section className="space-y-2">
-          <h2 className="text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
+          <h2 className="text-[13px] font-semibold" style={{ color: "var(--text-secondary)" }}>
             {t.settingsAdb}
           </h2>
           <div
-            className="divide-y rounded-lg border text-xs"
+            className="divide-y rounded-lg border text-sm"
             style={{
               backgroundColor: "var(--bg-window)",
               borderColor: "var(--border-hairline)",
             }}
           >
-            <div className="flex items-center justify-between gap-4 px-4 py-2.5">
+            <div className="flex items-center justify-between gap-4 px-4 py-3">
               <span className="shrink-0" style={{ color: "var(--text-secondary)" }}>
                 {t.settingsAdbBinary}
               </span>
-              <span className="truncate font-mono text-[11px]">
+              <span className="truncate font-mono text-[13px]">
                 {adbStatus?.path ?? t.topAdbMissing}
                 {adbStatus?.source ? ` (${adbStatus.source})` : ""}
               </span>
             </div>
 
             <div
-              className="flex items-center justify-between gap-4 px-4 py-2.5"
+              className="flex items-center justify-between gap-4 px-4 py-3"
               style={{ borderColor: "var(--border-hairline)" }}
             >
               <span className="shrink-0" style={{ color: "var(--text-secondary)" }}>
                 {t.settingsAdbVersion}
               </span>
-              <span className="truncate text-[11px]">{adbStatus?.version ?? "—"}</span>
+              <span className="truncate text-[13px]">{adbStatus?.version ?? "—"}</span>
             </div>
 
             <div
-              className="flex items-center justify-between gap-4 px-4 py-2.5"
+              className="flex items-center justify-between gap-4 px-4 py-3"
               style={{ borderColor: "var(--border-hairline)" }}
             >
               <label className="shrink-0" style={{ color: "var(--text-secondary)" }}>
@@ -268,7 +265,7 @@ export function SettingsView({
                   setAdbPath(e.target.value);
                 }}
                 placeholder="/opt/homebrew/bin/adb"
-                className="w-72 rounded border px-2.5 py-1 font-mono text-[11px] outline-none focus:border-[var(--accent)]"
+                className="w-80 rounded border px-3 py-1.5 font-mono text-[13px] outline-none focus:border-[var(--accent)]"
                 style={{
                   backgroundColor: "var(--bg-surface)",
                   borderColor: "var(--border-hairline)",
@@ -277,7 +274,7 @@ export function SettingsView({
             </div>
 
             <div
-              className="space-y-2 px-4 py-3"
+              className="space-y-2.5 px-4 py-3.5"
               style={{ borderColor: "var(--border-hairline)" }}
             >
               <div className="flex items-center justify-between gap-4">
@@ -289,7 +286,7 @@ export function SettingsView({
                   onChange={(e) => {
                     setChannelKind(e.target.value as ChannelKind);
                   }}
-                  className="w-72 rounded border px-2 py-1 text-xs outline-none"
+                  className="w-80 rounded border px-2.5 py-1.5 text-[13px] outline-none"
                   style={{
                     backgroundColor: "var(--bg-surface)",
                     borderColor: "var(--border-hairline)",
@@ -310,7 +307,7 @@ export function SettingsView({
                     setCustomUrl(e.target.value);
                   }}
                   placeholder="https://.../platform-tools-latest-darwin.zip"
-                  className="w-full rounded border px-2.5 py-1 font-mono text-[11px] outline-none"
+                  className="w-full rounded border px-3 py-1.5 font-mono text-[13px] outline-none"
                   style={{
                     backgroundColor: "var(--bg-surface)",
                     borderColor: "var(--border-hairline)",
@@ -319,7 +316,7 @@ export function SettingsView({
               )}
 
               {candidateUrls.length > 0 && (
-                <ul className="space-y-0.5 pt-1 font-mono text-[10px]" style={{ color: "var(--text-muted)" }}>
+                <ul className="space-y-1 pt-1 font-mono text-xs" style={{ color: "var(--text-muted)" }}>
                   {candidateUrls.map((u) => (
                     <li key={u.url} className="truncate">
                       {u.label}: {u.url}
@@ -330,7 +327,7 @@ export function SettingsView({
             </div>
 
             <div
-              className="flex items-center justify-between gap-4 px-4 py-2.5"
+              className="flex items-center justify-between gap-4 px-4 py-3"
               style={{ borderColor: "var(--border-hairline)" }}
             >
               <label className="shrink-0" style={{ color: "var(--text-secondary)" }}>
@@ -343,7 +340,7 @@ export function SettingsView({
                   setProxyUrl(e.target.value);
                 }}
                 placeholder={t.settingsProxyPlaceholder}
-                className="w-72 rounded border px-2.5 py-1 font-mono text-[11px] outline-none focus:border-[var(--accent)]"
+                className="w-80 rounded border px-3 py-1.5 font-mono text-[13px] outline-none focus:border-[var(--accent)]"
                 style={{
                   backgroundColor: "var(--bg-surface)",
                   borderColor: "var(--border-hairline)",
@@ -352,29 +349,29 @@ export function SettingsView({
             </div>
 
             <div
-              className="flex items-center gap-2 px-4 py-3"
+              className="flex items-center gap-2.5 px-4 py-3.5"
               style={{ borderColor: "var(--border-hairline)" }}
             >
               <button
                 type="button"
                 disabled={installing}
                 onClick={handleInstall}
-                className="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-40"
+                className="flex items-center gap-1.5 rounded-md px-3.5 py-2 text-[13px] font-medium text-white hover:opacity-90 disabled:opacity-40"
                 style={{ backgroundColor: "var(--accent)" }}
               >
-                <Download className="h-3.5 w-3.5" />
+                <Download className="h-4 w-4" />
                 {installing ? t.settingsInstallingBtn : t.settingsInstallBtn}
               </button>
               <button
                 type="button"
                 onClick={handleImport}
-                className="flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-[var(--bg-hover)]"
+                className="flex items-center gap-1.5 rounded-md border px-3.5 py-2 text-[13px] font-medium hover:bg-[var(--bg-hover)]"
                 style={{
                   backgroundColor: "var(--bg-surface)",
                   borderColor: "var(--border-strong)",
                 }}
               >
-                <FolderInput className="h-3.5 w-3.5" />
+                <FolderInput className="h-4 w-4" />
                 {t.settingsImportBtn}
               </button>
             </div>
@@ -383,16 +380,16 @@ export function SettingsView({
 
         {feedback && (
           <div
-            className={`flex items-center gap-2 rounded-lg border px-3.5 py-2.5 text-xs ${
+            className={`flex items-center gap-2 rounded-lg border px-4 py-3 text-[13px] ${
               feedback.ok
                 ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
                 : "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300"
             }`}
           >
             {feedback.ok ? (
-              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
             ) : (
-              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+              <AlertCircle className="h-4 w-4 shrink-0" />
             )}
             <span className="break-all">{feedback.text}</span>
           </div>

@@ -175,24 +175,24 @@ export default function App() {
     <div className="flex h-screen w-screen flex-col overflow-hidden">
       {/* Slim Native macOS Top Toolbar */}
       <header
-        className="flex h-11 shrink-0 items-center justify-between border-b px-3.5"
+        className="flex h-12 shrink-0 items-center justify-between border-b px-4"
         style={{
           backgroundColor: "var(--bg-window)",
           borderColor: "var(--border-hairline)",
         }}
       >
-        <div className="flex items-center gap-2">
-          <span className="px-1 text-xs font-semibold tracking-tight">{t.appName}</span>
+        <div className="flex items-center gap-2.5">
+          <span className="px-1 text-sm font-semibold tracking-tight">{t.appName}</span>
           <div className="h-4 w-px" style={{ backgroundColor: "var(--border-hairline)" }} />
 
-          <div className="flex items-center gap-1.5">
-            <Smartphone className="h-3.5 w-3.5" style={{ color: "var(--text-muted)" }} />
+          <div className="flex items-center gap-2">
+            <Smartphone className="h-4 w-4" style={{ color: "var(--text-muted)" }} />
             <select
               value={selectedSerial}
               onChange={(e) => {
                 setSelectedSerial(e.target.value);
               }}
-              className="rounded-md border px-2 py-1 text-xs outline-none"
+              className="rounded-md border px-2.5 py-1 text-[13px] outline-none"
               style={{
                 backgroundColor: "var(--bg-surface)",
                 borderColor: "var(--border-strong)",
@@ -210,7 +210,7 @@ export default function App() {
             </select>
 
             {selectedDevice && (
-              <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+              <span className="text-xs" style={{ color: "var(--text-muted)" }}>
                 {selectedDevice.connection === "wireless_tcp"
                   ? t.connWireless
                   : selectedDevice.connection === "emulator"
@@ -228,35 +228,35 @@ export default function App() {
               className="rounded-md p-1.5 hover:bg-[var(--bg-hover)]"
               title={t.topRefreshDevices}
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${refreshingDevices ? "animate-spin" : ""}`} />
+              <RefreshCw className={`h-4 w-4 ${refreshingDevices ? "animate-spin" : ""}`} />
             </button>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => {
               setWirelessOpen(true);
             }}
-            className="flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-[var(--bg-hover)]"
+            className="flex items-center gap-1.5 rounded-md border px-3 py-1 text-[13px] font-medium hover:bg-[var(--bg-hover)]"
             style={{
               backgroundColor: "var(--bg-surface)",
               borderColor: "var(--border-strong)",
             }}
           >
-            <Wifi className="h-3.5 w-3.5" style={{ color: "var(--text-secondary)" }} />
+            <Wifi className="h-4 w-4" style={{ color: "var(--text-secondary)" }} />
             <span>{t.topWirelessAdb}</span>
           </button>
 
           <button
             type="button"
             onClick={toggleLocale}
-            className="flex items-center gap-1 rounded-md px-2 py-1 text-xs hover:bg-[var(--bg-hover)]"
+            className="flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[13px] hover:bg-[var(--bg-hover)]"
             style={{ color: "var(--text-secondary)" }}
             title="Switch Language"
           >
-            <Languages className="h-3.5 w-3.5" />
+            <Languages className="h-4 w-4" />
             <span>{config.locale === "zh-CN" ? "EN" : "中文"}</span>
           </button>
 
@@ -267,11 +267,7 @@ export default function App() {
             style={{ color: "var(--text-secondary)" }}
             title="Toggle Theme"
           >
-            {config.theme === "dark" ? (
-              <Sun className="h-3.5 w-3.5" />
-            ) : (
-              <Moon className="h-3.5 w-3.5" />
-            )}
+            {config.theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
         </div>
       </header>
@@ -285,28 +281,28 @@ export default function App() {
         />
       )}
 
-      {/* Main Split: Slim Native Sidebar + Active Content */}
+      {/* Main Split: Native Sidebar + Active Content */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <nav
-          className="flex w-40 shrink-0 flex-col justify-between border-r p-2"
+          className="flex w-44 shrink-0 flex-col justify-between border-r p-2.5"
           style={{
             backgroundColor: "var(--bg-sidebar)",
             borderColor: "var(--border-hairline)",
           }}
         >
-          <div className="space-y-0.5">
+          <div className="space-y-1">
             <button
               type="button"
               onClick={() => {
                 setNav("workspace");
               }}
-              className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs font-medium ${
+              className={`flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm font-medium ${
                 nav === "workspace"
                   ? "bg-[var(--accent-soft)] text-[var(--accent-text)]"
                   : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
               }`}
             >
-              <ArrowLeftRight className="h-3.5 w-3.5 shrink-0" />
+              <ArrowLeftRight className="h-4 w-4 shrink-0" />
               <span>{t.navWorkspace}</span>
             </button>
 
@@ -316,17 +312,17 @@ export default function App() {
                 setNav("history");
                 void refreshHistory();
               }}
-              className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs font-medium ${
+              className={`flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm font-medium ${
                 nav === "history"
                   ? "bg-[var(--accent-soft)] text-[var(--accent-text)]"
                   : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
               }`}
             >
-              <Clock className="h-3.5 w-3.5 shrink-0" />
+              <Clock className="h-4 w-4 shrink-0" />
               <span>{t.navHistory}</span>
               {runs.length > 0 && (
                 <span
-                  className="ml-auto text-[11px] tabular-nums"
+                  className="ml-auto text-xs tabular-nums"
                   style={{ color: "var(--text-muted)" }}
                 >
                   {runs.length}
@@ -340,13 +336,13 @@ export default function App() {
             onClick={() => {
               setNav("settings");
             }}
-            className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs font-medium ${
+            className={`flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm font-medium ${
               nav === "settings"
                 ? "bg-[var(--accent-soft)] text-[var(--accent-text)]"
                 : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
             }`}
           >
-            <Settings className="h-3.5 w-3.5 shrink-0" />
+            <Settings className="h-4 w-4 shrink-0" />
             <span>{t.navSettings}</span>
           </button>
         </nav>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  AlertTriangle,
   Archive,
   ArrowLeft,
   ArrowRight,
@@ -21,7 +22,6 @@ import {
   Square,
   Trash2,
   X,
-  AlertTriangle,
 } from "lucide-react";
 
 import type { TranslationKeys } from "../i18n/translations";
@@ -87,7 +87,6 @@ export function WorkbenchView({
   onOpenHistoryRun,
   t,
 }: WorkbenchViewProps) {
-  // Left pane (Phone)
   const [phonePath, setPhonePath] = useState("/storage/emulated/0");
   const [phoneRoots, setPhoneRoots] = useState<QuickStorageRoot[]>([]);
   const [phoneEntries, setPhoneEntries] = useState<RemoteDirEntry[]>([]);
@@ -96,24 +95,20 @@ export function WorkbenchView({
   const [phoneSearch, setPhoneSearch] = useState("");
   const [phoneSearchActive, setPhoneSearchActive] = useState(false);
 
-  // Scan metadata overlaid onto phone folders (optional, on-demand)
   const [scanReport, setScanReport] = useState<ScanReport | null>(null);
   const [scanning, setScanning] = useState(false);
   const [scanDrawerOpen, setScanDrawerOpen] = useState(false);
 
-  // Inline preview bar for clicked phone file
   const [previewEntry, setPreviewEntry] = useState<RemoteDirEntry | null>(null);
   const [previewData, setPreviewData] = useState<FilePreview | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
 
-  // Right pane (Mac local filesystem)
   const [localQuick, setLocalQuick] = useState<LocalQuickPaths | null>(null);
   const [localPath, setLocalPath] = useState("");
   const [localEntries, setLocalEntries] = useState<LocalDirEntry[]>([]);
   const [localLoading, setLocalLoading] = useState(false);
   const [localChecked, setLocalChecked] = useState<string[]>([]);
 
-  // Bottom dock backup controls & compact options popover
   const [modeChoice, setModeChoice] = useState<BackupModeChoice>("snapshot");
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [scopeChoice, setScopeChoice] = useState<BackupScopeChoice>("storage");
@@ -129,7 +124,6 @@ export function WorkbenchView({
   const [mirrorPolicy, setMirrorPolicy] = useState<MirrorExtraPolicy>("quarantine");
   const [deleteConfirmed, setDeleteConfirmed] = useState(false);
 
-  // Active job state & subtle notification bar
   const [busyMode, setBusyMode] = useState<"idle" | "transfer" | "backup">("idle");
   const [notice, setNotice] = useState<{
     kind: "ok" | "error";
@@ -455,9 +449,7 @@ export function WorkbenchView({
     );
   };
 
-  const folderScanLookup = new Map(
-    (scanReport?.folders ?? []).map((f) => [f.path, f]),
-  );
+  const folderScanLookup = new Map((scanReport?.folders ?? []).map((f) => [f.path, f]));
 
   const phoneWritable = isPhonePathWritable(phonePath);
   const phoneCrumbs =
@@ -502,18 +494,18 @@ export function WorkbenchView({
         >
           {/* Phone Pane Header */}
           <div
-            className="flex h-10 shrink-0 items-center justify-between gap-2 border-b px-3"
+            className="flex h-11 shrink-0 items-center justify-between gap-2 border-b px-3.5"
             style={{
               backgroundColor: "var(--bg-window)",
               borderColor: "var(--border-hairline)",
             }}
           >
             <div className="flex min-w-0 items-center gap-2">
-              <Smartphone className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--text-secondary)" }} />
-              <span className="text-xs font-semibold">{t.panePhone}</span>
+              <Smartphone className="h-4 w-4 shrink-0" style={{ color: "var(--text-secondary)" }} />
+              <span className="text-sm font-semibold">{t.panePhone}</span>
 
               <div
-                className="flex items-center rounded-md p-0.5 text-[11px]"
+                className="flex items-center rounded-md p-0.5 text-[13px]"
                 style={{ backgroundColor: "var(--bg-subtle)" }}
               >
                 {(phoneRoots.length > 0
@@ -533,7 +525,7 @@ export function WorkbenchView({
                       type="button"
                       disabled={!onlineSerial}
                       onClick={() => loadPhoneDir(root.path)}
-                      className={`rounded px-2 py-0.5 font-medium ${
+                      className={`rounded px-2.5 py-0.5 font-medium ${
                         active
                           ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
                           : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
@@ -547,7 +539,7 @@ export function WorkbenchView({
                   type="button"
                   disabled={!onlineSerial}
                   onClick={() => loadPhoneDir("/")}
-                  className={`rounded px-2 py-0.5 font-medium ${
+                  className={`rounded px-2.5 py-0.5 font-medium ${
                     !phonePath.startsWith("/storage")
                       ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
                       : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
@@ -559,7 +551,7 @@ export function WorkbenchView({
 
               {onlineSerial && !phoneWritable && (
                 <span
-                  className="truncate rounded px-1.5 py-0.5 text-[10px]"
+                  className="truncate rounded px-2 py-0.5 text-xs"
                   style={{
                     backgroundColor: "var(--bg-subtle)",
                     color: "var(--text-muted)",
@@ -575,37 +567,37 @@ export function WorkbenchView({
                 type="button"
                 disabled={!onlineSerial || scanning}
                 onClick={handleScanSizes}
-                className="flex items-center gap-1 rounded px-2 py-1 text-[11px] hover:bg-[var(--bg-hover)] disabled:opacity-40"
+                className="flex items-center gap-1.5 rounded px-2.5 py-1 text-[13px] hover:bg-[var(--bg-hover)] disabled:opacity-40"
                 style={{ color: "var(--text-secondary)" }}
                 title={t.phoneScanSizes}
               >
-                <HardDrive className={`h-3.5 w-3.5 ${scanning ? "animate-pulse" : ""}`} />
+                <HardDrive className={`h-4 w-4 ${scanning ? "animate-pulse" : ""}`} />
                 <span>{scanning ? t.phoneScanning : t.phoneScanSizes}</span>
               </button>
               <button
                 type="button"
                 disabled={!onlineSerial || !phoneWritable}
                 onClick={handlePhoneMkdir}
-                className="rounded p-1 hover:bg-[var(--bg-hover)] disabled:opacity-35"
+                className="rounded p-1.5 hover:bg-[var(--bg-hover)] disabled:opacity-35"
                 title={t.actNewFolder}
               >
-                <FolderPlus className="h-3.5 w-3.5" />
+                <FolderPlus className="h-4 w-4" />
               </button>
               <button
                 type="button"
                 disabled={!onlineSerial}
                 onClick={() => loadPhoneDir(phonePath)}
-                className="rounded p-1 hover:bg-[var(--bg-hover)] disabled:opacity-35"
+                className="rounded p-1.5 hover:bg-[var(--bg-hover)] disabled:opacity-35"
                 title={t.actRefresh}
               >
-                <RefreshCw className={`h-3.5 w-3.5 ${phoneLoading ? "animate-spin" : ""}`} />
+                <RefreshCw className={`h-4 w-4 ${phoneLoading ? "animate-spin" : ""}`} />
               </button>
             </div>
           </div>
 
           {/* Phone Breadcrumb & Search Row */}
           <div
-            className="flex h-8 shrink-0 items-center gap-1.5 border-b px-2.5 text-[11px]"
+            className="flex h-9 shrink-0 items-center gap-2 border-b px-3 text-[13px]"
             style={{ borderColor: "var(--border-hairline)" }}
           >
             <button
@@ -615,7 +607,7 @@ export function WorkbenchView({
               className="rounded p-1 hover:bg-[var(--bg-hover)] disabled:opacity-30"
               title={t.actUp}
             >
-              <ArrowUp className="h-3 w-3" />
+              <ArrowUp className="h-3.5 w-3.5" />
             </button>
 
             <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto font-mono">
@@ -647,7 +639,7 @@ export function WorkbenchView({
             <div className="flex shrink-0 items-center gap-1">
               <div className="relative">
                 <Search
-                  className="pointer-events-none absolute top-1/2 left-2 h-3 w-3 -translate-y-1/2"
+                  className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2"
                   style={{ color: "var(--text-muted)" }}
                 />
                 <input
@@ -663,7 +655,7 @@ export function WorkbenchView({
                     }
                   }}
                   placeholder={t.phoneFilterPlaceholder}
-                  className="w-36 rounded border py-0.5 pr-5 pl-6 text-[11px] outline-none focus:border-[var(--accent)]"
+                  className="w-44 rounded border py-1 pr-6 pl-7 text-[13px] outline-none focus:border-[var(--accent)]"
                   style={{
                     backgroundColor: "var(--bg-window)",
                     borderColor: "var(--border-hairline)",
@@ -678,10 +670,10 @@ export function WorkbenchView({
                         void loadPhoneDir(phonePath);
                       }
                     }}
-                    className="absolute top-1/2 right-1.5 -translate-y-1/2"
+                    className="absolute top-1/2 right-2 -translate-y-1/2"
                     style={{ color: "var(--text-muted)" }}
                   >
-                    <X className="h-3 w-3" />
+                    <X className="h-3.5 w-3.5" />
                   </button>
                 )}
               </div>
@@ -691,7 +683,7 @@ export function WorkbenchView({
           {/* Optional Compact Scan Summary Strip */}
           {scanReport && (
             <div
-              className="shrink-0 border-b px-3 py-1.5 text-[11px]"
+              className="shrink-0 border-b px-3.5 py-2 text-[13px]"
               style={{
                 backgroundColor: "var(--bg-window)",
                 borderColor: "var(--border-hairline)",
@@ -731,14 +723,14 @@ export function WorkbenchView({
                     }}
                     style={{ color: "var(--text-muted)" }}
                   >
-                    <X className="h-3 w-3" />
+                    <X className="h-3.5 w-3.5" />
                   </button>
                 </div>
               </div>
 
               {scanDrawerOpen && (
                 <div
-                  className="mt-2 max-h-36 space-y-1.5 overflow-y-auto border-t pt-2"
+                  className="mt-2 max-h-40 space-y-1.5 overflow-y-auto border-t pt-2 text-xs"
                   style={{ borderColor: "var(--border-hairline)" }}
                 >
                   {scanReport.hints.map((h) => (
@@ -753,7 +745,7 @@ export function WorkbenchView({
                   {scanReport.excluded.slice(0, 12).map((ex) => (
                     <div
                       key={`ex:${ex.path}`}
-                      className="font-mono text-[10px]"
+                      className="font-mono text-xs"
                       style={{ color: "var(--text-muted)" }}
                     >
                       [dedup/guard] {ex.path} ({ex.reason.kind})
@@ -762,7 +754,7 @@ export function WorkbenchView({
                   {scanReport.skipped.slice(0, 12).map((sk) => (
                     <div
                       key={`sk:${sk.path}`}
-                      className="font-mono text-[10px] text-amber-600 dark:text-amber-400"
+                      className="font-mono text-xs text-amber-600 dark:text-amber-400"
                     >
                       [skip] {sk.path} ({sk.reason.kind})
                     </div>
@@ -776,22 +768,22 @@ export function WorkbenchView({
           <div className="min-h-0 flex-1 overflow-y-auto">
             {!onlineSerial ? (
               <div
-                className="flex h-full items-center justify-center px-6 text-center text-xs"
+                className="flex h-full items-center justify-center px-6 text-center text-sm"
                 style={{ color: "var(--text-muted)" }}
               >
                 {t.phoneEmptyNoDevice}
               </div>
             ) : phoneEntries.length === 0 && !phoneLoading ? (
               <div
-                className="flex h-full items-center justify-center text-xs"
+                className="flex h-full items-center justify-center text-sm"
                 style={{ color: "var(--text-muted)" }}
               >
                 {t.phoneEmptyDir}
               </div>
             ) : (
-              <table className="w-full border-collapse text-left text-xs">
+              <table className="w-full border-collapse text-left text-sm">
                 <thead
-                  className="sticky top-0 z-10 border-b text-[11px]"
+                  className="sticky top-0 z-10 border-b text-[13px]"
                   style={{
                     backgroundColor: "var(--bg-surface)",
                     borderColor: "var(--border-hairline)",
@@ -799,7 +791,7 @@ export function WorkbenchView({
                   }}
                 >
                   <tr>
-                    <th className="w-7 py-1.5 pl-3">
+                    <th className="w-8 py-2 pl-3.5">
                       <input
                         type="checkbox"
                         checked={
@@ -811,17 +803,17 @@ export function WorkbenchView({
                             e.target.checked ? phoneEntries.map((item) => item.path) : [],
                           );
                         }}
-                        className="h-3.5 w-3.5 accent-[var(--accent)]"
+                        className="h-4 w-4 accent-[var(--accent)]"
                       />
                     </th>
-                    <th className="px-2 py-1.5 font-medium">{t.colName}</th>
-                    <th className="w-24 whitespace-nowrap px-2 py-1.5 text-right font-medium">
+                    <th className="px-2 py-2 font-medium">{t.colName}</th>
+                    <th className="w-28 whitespace-nowrap px-2 py-2 text-right font-medium">
                       {t.colSize}
                     </th>
-                    <th className="w-36 whitespace-nowrap px-2 py-1.5 font-medium">
+                    <th className="w-44 whitespace-nowrap px-2 py-2 font-medium">
                       {t.colModified}
                     </th>
-                    <th className="w-20 py-1.5 pr-2" />
+                    <th className="w-24 py-2 pr-2" />
                   </tr>
                 </thead>
                 <tbody>
@@ -847,7 +839,7 @@ export function WorkbenchView({
                         style={{ borderColor: "var(--border-hairline)" }}
                       >
                         <td
-                          className="py-1.5 pl-3"
+                          className="py-2 pl-3.5"
                           onClick={(e) => {
                             e.stopPropagation();
                           }}
@@ -858,23 +850,23 @@ export function WorkbenchView({
                             onChange={() => {
                               togglePhoneCheck(entry.path);
                             }}
-                            className="h-3.5 w-3.5 accent-[var(--accent)]"
+                            className="h-4 w-4 accent-[var(--accent)]"
                           />
                         </td>
-                        <td className="max-w-0 truncate px-2 py-1.5">
-                          <div className="flex items-center gap-1.5">
+                        <td className="max-w-0 truncate px-2 py-2">
+                          <div className="flex items-center gap-2">
                             {entry.kind === "directory" && (
-                              <Folder className="h-3.5 w-3.5 shrink-0 text-sky-500" />
+                              <Folder className="h-4 w-4 shrink-0 text-sky-500" />
                             )}
                             {entry.kind === "file" && (
                               <FileIcon
-                                className="h-3.5 w-3.5 shrink-0"
+                                className="h-4 w-4 shrink-0"
                                 style={{ color: "var(--text-muted)" }}
                               />
                             )}
                             {entry.kind === "symlink" && (
                               <Link2
-                                className="h-3.5 w-3.5 shrink-0"
+                                className="h-4 w-4 shrink-0"
                                 style={{ color: "var(--text-muted)" }}
                               />
                             )}
@@ -883,7 +875,7 @@ export function WorkbenchView({
                             </span>
                             {entry.symlink_target && (
                               <span
-                                className="truncate font-mono text-[10px]"
+                                className="truncate font-mono text-xs"
                                 style={{ color: "var(--text-muted)" }}
                               >
                                 → {entry.symlink_target}
@@ -892,7 +884,7 @@ export function WorkbenchView({
                           </div>
                         </td>
                         <td
-                          className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums"
+                          className="whitespace-nowrap px-2 py-2 text-right text-[13px] tabular-nums"
                           style={{ color: "var(--text-secondary)" }}
                         >
                           {entry.kind === "file"
@@ -902,18 +894,18 @@ export function WorkbenchView({
                               : "—"}
                         </td>
                         <td
-                          className="whitespace-nowrap px-2 py-1.5 text-[11px] tabular-nums"
+                          className="whitespace-nowrap px-2 py-2 text-[13px] tabular-nums"
                           style={{ color: "var(--text-muted)" }}
                         >
                           {formatUnixSecs(entry.mtime_secs)}
                         </td>
                         <td
-                          className="whitespace-nowrap py-1 pr-2 text-right"
+                          className="whitespace-nowrap py-1.5 pr-2.5 text-right"
                           onClick={(e) => {
                             e.stopPropagation();
                           }}
                         >
-                          <div className="inline-flex items-center gap-0.5 opacity-0 group-hover:opacity-100">
+                          <div className="inline-flex items-center gap-1 opacity-0 group-hover:opacity-100">
                             {entry.kind === "file" && (
                               <button
                                 type="button"
@@ -921,7 +913,7 @@ export function WorkbenchView({
                                 className="rounded p-1 hover:bg-[var(--bg-hover)]"
                                 title={t.actPreview}
                               >
-                                <Eye className="h-3 w-3" />
+                                <Eye className="h-3.5 w-3.5" />
                               </button>
                             )}
                             {phoneWritable && (
@@ -932,7 +924,7 @@ export function WorkbenchView({
                                   className="rounded p-1 hover:bg-[var(--bg-hover)]"
                                   title={t.actRename}
                                 >
-                                  <Pencil className="h-3 w-3" />
+                                  <Pencil className="h-3.5 w-3.5" />
                                 </button>
                                 <button
                                   type="button"
@@ -940,7 +932,7 @@ export function WorkbenchView({
                                   className="rounded p-1 text-red-500 hover:bg-red-500/10"
                                   title={t.actDelete}
                                 >
-                                  <Trash2 className="h-3 w-3" />
+                                  <Trash2 className="h-3.5 w-3.5" />
                                 </button>
                               </>
                             )}
@@ -957,14 +949,14 @@ export function WorkbenchView({
           {/* Collapsible File Preview Strip */}
           {previewEntry && (
             <div
-              className="flex max-h-56 shrink-0 flex-col border-t"
+              className="flex max-h-60 shrink-0 flex-col border-t"
               style={{
                 backgroundColor: "var(--bg-window)",
                 borderColor: "var(--border-hairline)",
               }}
             >
               <div
-                className="flex items-center justify-between border-b px-3 py-1.5 text-[11px]"
+                className="flex items-center justify-between border-b px-3.5 py-2 text-[13px]"
                 style={{ borderColor: "var(--border-hairline)" }}
               >
                 <span className="truncate font-medium">
@@ -978,15 +970,15 @@ export function WorkbenchView({
                   }}
                   style={{ color: "var(--text-muted)" }}
                 >
-                  <X className="h-3.5 w-3.5" />
+                  <X className="h-4 w-4" />
                 </button>
               </div>
-              <div className="min-h-0 flex-1 overflow-auto p-3 text-xs">
+              <div className="min-h-0 flex-1 overflow-auto p-3.5 text-[13px]">
                 {previewLoading && (
                   <span style={{ color: "var(--text-muted)" }}>Loading...</span>
                 )}
                 {previewData?.kind === "text" && (
-                  <pre className="whitespace-pre-wrap font-mono text-[11px]">
+                  <pre className="whitespace-pre-wrap font-mono text-[13px]">
                     {previewData.content}
                   </pre>
                 )}
@@ -994,14 +986,14 @@ export function WorkbenchView({
                   <img
                     src={previewData.data_uri}
                     alt={previewEntry.name}
-                    className="max-h-40 rounded object-contain"
+                    className="max-h-44 rounded object-contain"
                   />
                 )}
                 {previewData?.kind === "data_uri" && previewData.mime.startsWith("audio/") && (
                   <audio controls src={previewData.data_uri} className="w-full" />
                 )}
                 {previewData?.kind === "data_uri" && previewData.mime.startsWith("video/") && (
-                  <video controls src={previewData.data_uri} className="max-h-40 w-full" />
+                  <video controls src={previewData.data_uri} className="max-h-44 w-full" />
                 )}
                 {previewData?.kind === "too_large" && (
                   <span style={{ color: "var(--text-secondary)" }}>{t.previewTooLarge}</span>
@@ -1015,7 +1007,7 @@ export function WorkbenchView({
 
           {/* Phone Footer */}
           <div
-            className="flex h-7 shrink-0 items-center justify-between border-t px-3 text-[11px] tabular-nums"
+            className="flex h-8 shrink-0 items-center justify-between border-t px-3.5 text-xs tabular-nums"
             style={{
               backgroundColor: "var(--bg-window)",
               borderColor: "var(--border-hairline)",
@@ -1037,22 +1029,22 @@ export function WorkbenchView({
         >
           {/* Mac Pane Header */}
           <div
-            className="flex h-10 shrink-0 items-center justify-between gap-2 border-b px-3"
+            className="flex h-11 shrink-0 items-center justify-between gap-2 border-b px-3.5"
             style={{
               backgroundColor: "var(--bg-window)",
               borderColor: "var(--border-hairline)",
             }}
           >
             <div className="flex min-w-0 items-center gap-2">
-              <Laptop className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--text-secondary)" }} />
-              <span className="text-xs font-semibold">{t.paneComputer}</span>
+              <Laptop className="h-4 w-4 shrink-0" style={{ color: "var(--text-secondary)" }} />
+              <span className="text-sm font-semibold">{t.paneComputer}</span>
 
-              <div className="flex items-center gap-1 text-[11px]">
+              <div className="flex items-center gap-1 text-[13px]">
                 {localQuick?.documents && (
                   <button
                     type="button"
                     onClick={() => loadLocalDir(localQuick.documents ?? "")}
-                    className={`rounded px-2 py-0.5 ${
+                    className={`rounded px-2.5 py-0.5 ${
                       localPath === localQuick.documents
                         ? "bg-[var(--bg-subtle)] font-medium text-[var(--text-primary)]"
                         : "text-[var(--text-muted)] hover:bg-[var(--bg-hover)]"
@@ -1065,7 +1057,7 @@ export function WorkbenchView({
                   <button
                     type="button"
                     onClick={() => loadLocalDir(localQuick.desktop ?? "")}
-                    className={`rounded px-2 py-0.5 ${
+                    className={`rounded px-2.5 py-0.5 ${
                       localPath === localQuick.desktop
                         ? "bg-[var(--bg-subtle)] font-medium text-[var(--text-primary)]"
                         : "text-[var(--text-muted)] hover:bg-[var(--bg-hover)]"
@@ -1078,7 +1070,7 @@ export function WorkbenchView({
                   <button
                     type="button"
                     onClick={() => loadLocalDir(localQuick.downloads ?? "")}
-                    className={`rounded px-2 py-0.5 ${
+                    className={`rounded px-2.5 py-0.5 ${
                       localPath === localQuick.downloads
                         ? "bg-[var(--bg-subtle)] font-medium text-[var(--text-primary)]"
                         : "text-[var(--text-muted)] hover:bg-[var(--bg-hover)]"
@@ -1090,7 +1082,7 @@ export function WorkbenchView({
                 <button
                   type="button"
                   onClick={handleChooseLocalFolder}
-                  className="rounded px-2 py-0.5 text-[var(--accent-text)] hover:bg-[var(--bg-hover)]"
+                  className="rounded px-2.5 py-0.5 text-[var(--accent-text)] hover:bg-[var(--bg-hover)]"
                 >
                   {t.computerChooseFolder}
                 </button>
@@ -1102,35 +1094,35 @@ export function WorkbenchView({
                 type="button"
                 disabled={!localPath}
                 onClick={() => api.localOpenInFileManager(localPath)}
-                className="rounded p-1 hover:bg-[var(--bg-hover)] disabled:opacity-35"
+                className="rounded p-1.5 hover:bg-[var(--bg-hover)] disabled:opacity-35"
                 title={t.computerOpenFinder}
               >
-                <FolderOpen className="h-3.5 w-3.5" />
+                <FolderOpen className="h-4 w-4" />
               </button>
               <button
                 type="button"
                 disabled={!localPath}
                 onClick={handleLocalMkdir}
-                className="rounded p-1 hover:bg-[var(--bg-hover)] disabled:opacity-35"
+                className="rounded p-1.5 hover:bg-[var(--bg-hover)] disabled:opacity-35"
                 title={t.actNewFolder}
               >
-                <FolderPlus className="h-3.5 w-3.5" />
+                <FolderPlus className="h-4 w-4" />
               </button>
               <button
                 type="button"
                 disabled={!localPath}
                 onClick={() => loadLocalDir(localPath)}
-                className="rounded p-1 hover:bg-[var(--bg-hover)] disabled:opacity-35"
+                className="rounded p-1.5 hover:bg-[var(--bg-hover)] disabled:opacity-35"
                 title={t.actRefresh}
               >
-                <RefreshCw className={`h-3.5 w-3.5 ${localLoading ? "animate-spin" : ""}`} />
+                <RefreshCw className={`h-4 w-4 ${localLoading ? "animate-spin" : ""}`} />
               </button>
             </div>
           </div>
 
           {/* Mac Breadcrumb Row */}
           <div
-            className="flex h-8 shrink-0 items-center gap-1.5 border-b px-2.5 text-[11px]"
+            className="flex h-9 shrink-0 items-center gap-2 border-b px-3 text-[13px]"
             style={{ borderColor: "var(--border-hairline)" }}
           >
             <button
@@ -1140,7 +1132,7 @@ export function WorkbenchView({
               className="rounded p-1 hover:bg-[var(--bg-hover)] disabled:opacity-30"
               title={t.actUp}
             >
-              <ArrowUp className="h-3 w-3" />
+              <ArrowUp className="h-3.5 w-3.5" />
             </button>
 
             <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto font-mono">
@@ -1173,15 +1165,15 @@ export function WorkbenchView({
           <div className="min-h-0 flex-1 overflow-y-auto">
             {localEntries.length === 0 && !localLoading ? (
               <div
-                className="flex h-full items-center justify-center text-xs"
+                className="flex h-full items-center justify-center text-sm"
                 style={{ color: "var(--text-muted)" }}
               >
                 {t.computerEmptyDir}
               </div>
             ) : (
-              <table className="w-full border-collapse text-left text-xs">
+              <table className="w-full border-collapse text-left text-sm">
                 <thead
-                  className="sticky top-0 z-10 border-b text-[11px]"
+                  className="sticky top-0 z-10 border-b text-[13px]"
                   style={{
                     backgroundColor: "var(--bg-surface)",
                     borderColor: "var(--border-hairline)",
@@ -1189,7 +1181,7 @@ export function WorkbenchView({
                   }}
                 >
                   <tr>
-                    <th className="w-7 py-1.5 pl-3">
+                    <th className="w-8 py-2 pl-3.5">
                       <input
                         type="checkbox"
                         checked={
@@ -1201,17 +1193,17 @@ export function WorkbenchView({
                             e.target.checked ? localEntries.map((item) => item.path) : [],
                           );
                         }}
-                        className="h-3.5 w-3.5 accent-[var(--accent)]"
+                        className="h-4 w-4 accent-[var(--accent)]"
                       />
                     </th>
-                    <th className="px-2 py-1.5 font-medium">{t.colName}</th>
-                    <th className="w-24 whitespace-nowrap px-2 py-1.5 text-right font-medium">
+                    <th className="px-2 py-2 font-medium">{t.colName}</th>
+                    <th className="w-28 whitespace-nowrap px-2 py-2 text-right font-medium">
                       {t.colSize}
                     </th>
-                    <th className="w-36 whitespace-nowrap px-2 py-1.5 font-medium">
+                    <th className="w-44 whitespace-nowrap px-2 py-2 font-medium">
                       {t.colModified}
                     </th>
-                    <th className="w-10 py-1.5 pr-2" />
+                    <th className="w-12 py-2 pr-2" />
                   </tr>
                 </thead>
                 <tbody>
@@ -1234,7 +1226,7 @@ export function WorkbenchView({
                         style={{ borderColor: "var(--border-hairline)" }}
                       >
                         <td
-                          className="py-1.5 pl-3"
+                          className="py-2 pl-3.5"
                           onClick={(e) => {
                             e.stopPropagation();
                           }}
@@ -1245,25 +1237,25 @@ export function WorkbenchView({
                             onChange={() => {
                               toggleLocalCheck(entry.path);
                             }}
-                            className="h-3.5 w-3.5 accent-[var(--accent)]"
+                            className="h-4 w-4 accent-[var(--accent)]"
                           />
                         </td>
-                        <td className="max-w-0 truncate px-2 py-1.5">
-                          <div className="flex items-center gap-1.5">
+                        <td className="max-w-0 truncate px-2 py-2">
+                          <div className="flex items-center gap-2">
                             {entry.is_archive ? (
-                              <Archive className="h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" />
+                              <Archive className="h-4 w-4 shrink-0 text-[var(--accent-text)]" />
                             ) : entry.is_dir ? (
-                              <Folder className="h-3.5 w-3.5 shrink-0 text-sky-500" />
+                              <Folder className="h-4 w-4 shrink-0 text-sky-500" />
                             ) : (
                               <FileIcon
-                                className="h-3.5 w-3.5 shrink-0"
+                                className="h-4 w-4 shrink-0"
                                 style={{ color: "var(--text-muted)" }}
                               />
                             )}
                             <span className="truncate">{entry.name}</span>
                             {entry.is_archive && (
                               <span
-                                className="shrink-0 rounded px-1.5 py-0.5 text-[10px]"
+                                className="shrink-0 rounded px-1.5 py-0.5 text-xs"
                                 style={{
                                   backgroundColor: "var(--accent-soft)",
                                   color: "var(--accent-text)",
@@ -1275,19 +1267,19 @@ export function WorkbenchView({
                           </div>
                         </td>
                         <td
-                          className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums"
+                          className="whitespace-nowrap px-2 py-2 text-right text-[13px] tabular-nums"
                           style={{ color: "var(--text-secondary)" }}
                         >
                           {entry.is_dir ? "—" : formatBytes(entry.size_bytes)}
                         </td>
                         <td
-                          className="whitespace-nowrap px-2 py-1.5 text-[11px] tabular-nums"
+                          className="whitespace-nowrap px-2 py-2 text-[13px] tabular-nums"
                           style={{ color: "var(--text-muted)" }}
                         >
                           {formatUnixSecs(entry.mtime_secs)}
                         </td>
                         <td
-                          className="whitespace-nowrap py-1 pr-2 text-right"
+                          className="whitespace-nowrap py-1.5 pr-2.5 text-right"
                           onClick={(e) => {
                             e.stopPropagation();
                           }}
@@ -1298,7 +1290,7 @@ export function WorkbenchView({
                             className="rounded p-1 opacity-0 hover:bg-[var(--bg-hover)] group-hover:opacity-100"
                             title={t.actRename}
                           >
-                            <Pencil className="h-3 w-3" />
+                            <Pencil className="h-3.5 w-3.5" />
                           </button>
                         </td>
                       </tr>
@@ -1311,7 +1303,7 @@ export function WorkbenchView({
 
           {/* Mac Footer */}
           <div
-            className="flex h-7 shrink-0 items-center justify-between border-t px-3 text-[11px] tabular-nums"
+            className="flex h-8 shrink-0 items-center justify-between border-t px-3.5 text-xs tabular-nums"
             style={{
               backgroundColor: "var(--bg-window)",
               borderColor: "var(--border-hairline)",
@@ -1327,10 +1319,10 @@ export function WorkbenchView({
         </section>
       </div>
 
-      {/* Inline Compact Notice Strip (Result or Error) */}
+      {/* Inline Compact Notice Strip */}
       {notice && (
         <div
-          className="flex shrink-0 items-center justify-between gap-3 border-t px-4 py-2 text-xs"
+          className="flex shrink-0 items-center justify-between gap-3 border-t px-4 py-2 text-[13px]"
           style={{
             backgroundColor: "var(--bg-window)",
             borderColor: "var(--border-hairline)",
@@ -1338,13 +1330,13 @@ export function WorkbenchView({
         >
           <div className="flex items-center gap-2">
             {notice.kind === "ok" ? (
-              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
             ) : (
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-red-500" />
+              <AlertTriangle className="h-4 w-4 shrink-0 text-red-500" />
             )}
             <span className="truncate">{notice.text}</span>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2.5">
             {notice.runId && (
               <button
                 type="button"
@@ -1364,7 +1356,7 @@ export function WorkbenchView({
               }}
               style={{ color: "var(--text-muted)" }}
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-4 w-4" />
             </button>
           </div>
         </div>
@@ -1373,14 +1365,14 @@ export function WorkbenchView({
       {/* Anchored Compact Backup Options Popover */}
       {optionsOpen && (
         <div
-          className="absolute right-4 bottom-14 z-30 w-88 rounded-xl border p-4 shadow-xl"
+          className="absolute right-4 bottom-16 z-30 w-96 rounded-xl border p-4 shadow-xl"
           style={{
             backgroundColor: "var(--bg-surface)",
             borderColor: "var(--border-strong)",
           }}
         >
           <div className="mb-3 flex items-center justify-between">
-            <span className="text-xs font-semibold">{t.optTitle}</span>
+            <span className="text-sm font-semibold">{t.optTitle}</span>
             <button
               type="button"
               onClick={() => {
@@ -1388,13 +1380,13 @@ export function WorkbenchView({
               }}
               style={{ color: "var(--text-muted)" }}
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-4 w-4" />
             </button>
           </div>
 
-          <div className="space-y-3 text-xs">
+          <div className="space-y-3.5 text-[13px]">
             <div>
-              <div className="mb-1 text-[11px] font-medium" style={{ color: "var(--text-muted)" }}>
+              <div className="mb-1 text-xs font-medium" style={{ color: "var(--text-muted)" }}>
                 {t.optScopeLabel}
               </div>
               <select
@@ -1402,7 +1394,7 @@ export function WorkbenchView({
                 onChange={(e) => {
                   setScopeChoice(e.target.value as BackupScopeChoice);
                 }}
-                className="w-full rounded-md border px-2 py-1.5 text-xs outline-none"
+                className="w-full rounded-md border px-2.5 py-1.5 text-[13px] outline-none"
                 style={{
                   backgroundColor: "var(--bg-window)",
                   borderColor: "var(--border-hairline)",
@@ -1417,7 +1409,7 @@ export function WorkbenchView({
             </div>
 
             <div>
-              <div className="mb-1 text-[11px] font-medium" style={{ color: "var(--text-muted)" }}>
+              <div className="mb-1 text-xs font-medium" style={{ color: "var(--text-muted)" }}>
                 {t.optDiffLabel}
               </div>
               <select
@@ -1425,7 +1417,7 @@ export function WorkbenchView({
                 onChange={(e) => {
                   setDiffChoice(e.target.value as DiffChoice);
                 }}
-                className="w-full rounded-md border px-2 py-1.5 text-xs outline-none"
+                className="w-full rounded-md border px-2.5 py-1.5 text-[13px] outline-none"
                 style={{
                   backgroundColor: "var(--bg-window)",
                   borderColor: "var(--border-hairline)",
@@ -1439,10 +1431,10 @@ export function WorkbenchView({
 
             {modeChoice === "mirror" && (
               <div
-                className="space-y-1.5 border-t pt-2.5"
+                className="space-y-2 border-t pt-3"
                 style={{ borderColor: "var(--border-hairline)" }}
               >
-                <div className="text-[11px] font-medium" style={{ color: "var(--text-muted)" }}>
+                <div className="text-xs font-medium" style={{ color: "var(--text-muted)" }}>
                   {t.optMirrorPolicyLabel}
                 </div>
                 <label className="flex items-center gap-2">
@@ -1471,7 +1463,7 @@ export function WorkbenchView({
                   <span className="text-red-500">{t.optMirrorDelete}</span>
                 </label>
                 {mirrorPolicy === "permanent_delete" && (
-                  <label className="flex items-center gap-2 pl-5 text-[11px] text-red-500">
+                  <label className="flex items-center gap-2 pl-5 text-xs text-red-500">
                     <input
                       type="checkbox"
                       checked={deleteConfirmed}
@@ -1487,7 +1479,7 @@ export function WorkbenchView({
             )}
 
             <div
-              className="space-y-1.5 border-t pt-2.5"
+              className="space-y-2 border-t pt-3"
               style={{ borderColor: "var(--border-hairline)" }}
             >
               <label className="flex items-center gap-2">
@@ -1497,19 +1489,19 @@ export function WorkbenchView({
                   onChange={(e) => {
                     setVerifyAfter(e.target.checked);
                   }}
-                  className="accent-[var(--accent)]"
+                  className="h-4 w-4 accent-[var(--accent)]"
                 />
                 <span>{t.optVerifyAfter}</span>
               </label>
               {verifyAfter && (
-                <label className="flex items-center gap-2 pl-5">
+                <label className="flex items-center gap-2 pl-6">
                   <input
                     type="checkbox"
                     checked={verifyChecksum}
                     onChange={(e) => {
                       setVerifyChecksum(e.target.checked);
                     }}
-                    className="accent-[var(--accent)]"
+                    className="h-4 w-4 accent-[var(--accent)]"
                   />
                   <span>{t.optVerifyChecksum}</span>
                 </label>
@@ -1521,11 +1513,11 @@ export function WorkbenchView({
                   onChange={(e) => {
                     setExportApps(e.target.checked);
                   }}
-                  className="accent-[var(--accent)]"
+                  className="h-4 w-4 accent-[var(--accent)]"
                 />
                 <span>{t.optExportApps}</span>
               </label>
-              <label className="flex items-center gap-2 pl-5">
+              <label className="flex items-center gap-2 pl-6">
                 <input
                   type="checkbox"
                   checked={exportApks}
@@ -1533,7 +1525,7 @@ export function WorkbenchView({
                     setExportApks(e.target.checked);
                     if (e.target.checked) setExportApps(true);
                   }}
-                  className="accent-[var(--accent)]"
+                  className="h-4 w-4 accent-[var(--accent)]"
                 />
                 <span>{t.optExportApks}</span>
               </label>
@@ -1542,21 +1534,22 @@ export function WorkbenchView({
         </div>
       )}
 
-      {/* Unified Bottom Action Dock: Two-Way Transfer + Integrated One-Way Verifiable Backup */}
+      {/* Unified Bottom Action Dock */}
       <footer
-        className="flex h-12 shrink-0 items-center justify-between gap-3 border-t px-4"
+        className="flex h-14 shrink-0 items-center justify-between gap-3 border-t px-4"
         style={{
           backgroundColor: "var(--bg-window)",
           borderColor: "var(--border-hairline)",
         }}
       >
-        {/* Two-Way Direct File Actions */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5">
           <button
             type="button"
-            disabled={!onlineSerial || !localPath || phoneChecked.length === 0 || busyMode !== "idle"}
+            disabled={
+              !onlineSerial || !localPath || phoneChecked.length === 0 || busyMode !== "idle"
+            }
             onClick={handleCopyPhoneToMac}
-            className="flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-[var(--bg-hover)] disabled:opacity-40"
+            className="flex items-center gap-1.5 rounded-md border px-3.5 py-1.5 text-sm font-medium hover:bg-[var(--bg-hover)] disabled:opacity-40"
             style={{
               backgroundColor: "var(--bg-surface)",
               borderColor: "var(--border-strong)",
@@ -1566,7 +1559,7 @@ export function WorkbenchView({
             {phoneChecked.length > 0 && (
               <span className="tabular-nums">({phoneChecked.length})</span>
             )}
-            <ArrowRight className="h-3.5 w-3.5" />
+            <ArrowRight className="h-4 w-4" />
           </button>
 
           <button
@@ -1579,13 +1572,13 @@ export function WorkbenchView({
             }
             onClick={handleUploadMacToPhone}
             title={!phoneWritable ? t.dockUploadReadOnlyHint : t.dockUploadToPhone}
-            className="flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-[var(--bg-hover)] disabled:opacity-40"
+            className="flex items-center gap-1.5 rounded-md border px-3.5 py-1.5 text-sm font-medium hover:bg-[var(--bg-hover)] disabled:opacity-40"
             style={{
               backgroundColor: "var(--bg-surface)",
               borderColor: "var(--border-strong)",
             }}
           >
-            <ArrowLeft className="h-3.5 w-3.5" />
+            <ArrowLeft className="h-4 w-4" />
             <span>{t.dockUploadToPhone}</span>
             {localChecked.length > 0 && (
               <span className="tabular-nums">({localChecked.length})</span>
@@ -1593,11 +1586,10 @@ export function WorkbenchView({
           </button>
         </div>
 
-        {/* One-Way Verifiable Backup Action */}
         {busyMode === "backup" ? (
           <div className="flex min-w-0 flex-1 items-center justify-end gap-3">
-            <div className="flex min-w-0 max-w-md flex-1 flex-col gap-1">
-              <div className="flex items-center justify-between gap-2 text-[11px]">
+            <div className="flex min-w-0 max-w-md flex-1 flex-col gap-1.5">
+              <div className="flex items-center justify-between gap-2 text-xs">
                 <span className="truncate">{latestStage?.message ?? t.dockBackingUp}</span>
                 {latestProgress && (
                   <span className="shrink-0 tabular-nums" style={{ color: "var(--text-muted)" }}>
@@ -1625,17 +1617,16 @@ export function WorkbenchView({
             <button
               type="button"
               onClick={() => api.cancelActiveOperation()}
-              className="flex items-center gap-1 rounded-md bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700"
+              className="flex items-center gap-1.5 rounded-md bg-red-600 px-3.5 py-1.5 text-sm font-medium text-white hover:bg-red-700"
             >
-              <Square className="h-3 w-3" />
+              <Square className="h-3.5 w-3.5" />
               {t.dockCancel}
             </button>
           </div>
         ) : (
-          <div className="flex items-center gap-2">
-            {/* Compact Mode Segmented Control */}
+          <div className="flex items-center gap-2.5">
             <div
-              className="flex items-center rounded-md p-0.5 text-xs"
+              className="flex items-center rounded-md p-0.5 text-[13px]"
               style={{ backgroundColor: "var(--bg-subtle)" }}
             >
               {(
@@ -1651,7 +1642,7 @@ export function WorkbenchView({
                   onClick={() => {
                     setModeChoice(m.id);
                   }}
-                  className={`rounded px-2.5 py-1 text-[11px] font-medium ${
+                  className={`rounded px-3 py-1 font-medium ${
                     modeChoice === m.id
                       ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
                       : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
@@ -1667,13 +1658,13 @@ export function WorkbenchView({
               onClick={() => {
                 setOptionsOpen((v) => !v);
               }}
-              className={`flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-medium ${
+              className={`flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium ${
                 optionsOpen
                   ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]"
                   : "border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)]"
               }`}
             >
-              <SlidersHorizontal className="h-3.5 w-3.5" />
+              <SlidersHorizontal className="h-4 w-4" />
               <span>{t.dockOptions}</span>
             </button>
 
@@ -1681,11 +1672,11 @@ export function WorkbenchView({
               type="button"
               disabled={!canStartBackup}
               onClick={handleStartBackup}
-              className="flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-40"
+              className="flex items-center gap-1.5 rounded-md px-4 py-1.5 text-sm font-medium text-white hover:opacity-90 disabled:opacity-40"
               style={{ backgroundColor: "var(--accent)" }}
             >
               <span>{busyMode === "transfer" ? t.dockTransferring : t.dockBackupBtn}</span>
-              <ArrowRight className="h-3.5 w-3.5" />
+              <ArrowRight className="h-4 w-4" />
             </button>
           </div>
         )}

@@ -100,15 +100,15 @@ export function HistoryView({
   const statusIcon = (status: RunRecord["status"]) => {
     switch (status) {
       case "completed":
-        return <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />;
+        return <CheckCircle2 className="h-4 w-4 text-emerald-500" />;
       case "completed_with_warnings":
-        return <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />;
+        return <AlertTriangle className="h-4 w-4 text-amber-500" />;
       case "failed":
-        return <XCircle className="h-3.5 w-3.5 text-red-500" />;
+        return <XCircle className="h-4 w-4 text-red-500" />;
       case "cancelled":
-        return <AlertTriangle className="h-3.5 w-3.5 text-zinc-400" />;
+        return <AlertTriangle className="h-4 w-4 text-zinc-400" />;
       case "running":
-        return <RefreshCw className="h-3.5 w-3.5 animate-spin text-[var(--accent-text)]" />;
+        return <RefreshCw className="h-4 w-4 animate-spin text-[var(--accent-text)]" />;
     }
   };
 
@@ -123,33 +123,33 @@ export function HistoryView({
       style={{ backgroundColor: "var(--bg-surface)" }}
     >
       <div
-        className="flex h-10 shrink-0 items-center justify-between border-b px-4"
+        className="flex h-11 shrink-0 items-center justify-between border-b px-4"
         style={{
           backgroundColor: "var(--bg-window)",
           borderColor: "var(--border-hairline)",
         }}
       >
-        <span className="text-xs font-semibold">{t.historyTitle}</span>
+        <span className="text-sm font-semibold">{t.historyTitle}</span>
         <button
           type="button"
           onClick={onRefresh}
-          className="flex items-center gap-1 rounded px-2 py-1 text-[11px] hover:bg-[var(--bg-hover)]"
+          className="flex items-center gap-1.5 rounded px-2.5 py-1 text-[13px] hover:bg-[var(--bg-hover)]"
           style={{ color: "var(--text-secondary)" }}
         >
-          <RefreshCw className="h-3 w-3" />
+          <RefreshCw className="h-3.5 w-3.5" />
           {t.historyRefresh}
         </button>
       </div>
 
       {errorText && (
-        <div className="border-b border-red-500/30 bg-red-500/10 px-4 py-2 text-xs text-red-600 dark:text-red-300">
+        <div className="border-b border-red-500/30 bg-red-500/10 px-4 py-2 text-[13px] text-red-600 dark:text-red-300">
           {errorText}
         </div>
       )}
 
       {runs.length === 0 ? (
         <div
-          className="flex flex-1 items-center justify-center text-xs"
+          className="flex flex-1 items-center justify-center text-sm"
           style={{ color: "var(--text-muted)" }}
         >
           {t.historyEmpty}
@@ -158,7 +158,7 @@ export function HistoryView({
         <div className="flex min-h-0 flex-1 overflow-hidden">
           {/* Master List */}
           <aside
-            className="w-72 shrink-0 overflow-y-auto border-r"
+            className="w-80 shrink-0 overflow-y-auto border-r"
             style={{
               backgroundColor: "var(--bg-window)",
               borderColor: "var(--border-hairline)",
@@ -174,32 +174,30 @@ export function HistoryView({
                     setTab("summary");
                     onSelectRun(run.run_id);
                   }}
-                  className={`w-full border-b px-3.5 py-2.5 text-left ${
-                    selected
-                      ? "bg-[var(--accent-soft)]"
-                      : "hover:bg-[var(--bg-hover)]"
+                  className={`w-full border-b px-4 py-3 text-left ${
+                    selected ? "bg-[var(--accent-soft)]" : "hover:bg-[var(--bg-hover)]"
                   }`}
                   style={{ borderColor: "var(--border-hairline)" }}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-2">
                       {statusIcon(run.status)}
-                      <span className="font-mono text-[11px] font-medium">{run.run_id}</span>
+                      <span className="font-mono text-[13px] font-medium">{run.run_id}</span>
                     </div>
                     <span
-                      className="inline-flex items-center gap-1 text-[10px]"
+                      className="inline-flex items-center gap-1 text-xs"
                       style={{ color: "var(--text-muted)" }}
                     >
                       {run.source === "cli" ? (
-                        <Terminal className="h-2.5 w-2.5" />
+                        <Terminal className="h-3 w-3" />
                       ) : (
-                        <Monitor className="h-2.5 w-2.5" />
+                        <Monitor className="h-3 w-3" />
                       )}
                       {run.source === "cli" ? t.historySourceCli : t.historySourceDesktop}
                     </span>
                   </div>
                   <div
-                    className="mt-1 flex items-center justify-between text-[11px]"
+                    className="mt-1 flex items-center justify-between text-[13px]"
                     style={{ color: "var(--text-secondary)" }}
                   >
                     <span className="truncate">
@@ -208,7 +206,7 @@ export function HistoryView({
                     </span>
                   </div>
                   <div
-                    className="mt-0.5 text-[10px] tabular-nums"
+                    className="mt-0.5 text-xs tabular-nums"
                     style={{ color: "var(--text-muted)" }}
                   >
                     {formatIsoDate(run.started_at)}
@@ -222,19 +220,19 @@ export function HistoryView({
           {activeRun && (
             <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
               <div
-                className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3"
+                className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3.5"
                 style={{ borderColor: "var(--border-hairline)" }}
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     {statusIcon(activeRun.status)}
-                    <span className="font-mono text-xs font-semibold">{activeRun.run_id}</span>
-                    <span className="text-xs" style={{ color: "var(--text-muted)" }}>
+                    <span className="font-mono text-sm font-semibold">{activeRun.run_id}</span>
+                    <span className="text-[13px]" style={{ color: "var(--text-muted)" }}>
                       {activeRun.device_model ?? activeRun.device_serial}
                     </span>
                   </div>
                   <div
-                    className="mt-0.5 truncate font-mono text-[11px]"
+                    className="mt-1 truncate font-mono text-xs"
                     style={{ color: "var(--text-muted)" }}
                   >
                     {activeRun.destination}
@@ -246,26 +244,26 @@ export function HistoryView({
                     type="button"
                     disabled={verifying || !selectedDevice || selectedDevice.state !== "online"}
                     onClick={() => handleReverify(activeRun)}
-                    className="flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-[var(--bg-hover)] disabled:opacity-40"
+                    className="flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-[13px] font-medium hover:bg-[var(--bg-hover)] disabled:opacity-40"
                     style={{ borderColor: "var(--border-strong)" }}
                   >
-                    <ShieldCheck className="h-3.5 w-3.5 text-[var(--accent-text)]" />
+                    <ShieldCheck className="h-4 w-4 text-[var(--accent-text)]" />
                     {t.historyReverify}
                   </button>
                   <button
                     type="button"
                     onClick={() => handleDelete(activeRun.run_id)}
-                    className="flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs text-red-500 hover:bg-red-500/10"
+                    className="flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-[13px] text-red-500 hover:bg-red-500/10"
                     style={{ borderColor: "var(--border-hairline)" }}
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash2 className="h-4 w-4" />
                     {t.historyDelete}
                   </button>
                 </div>
               </div>
 
               <div
-                className="flex gap-4 border-b px-5"
+                className="flex gap-5 border-b px-5"
                 style={{ borderColor: "var(--border-hairline)" }}
               >
                 {(
@@ -282,7 +280,7 @@ export function HistoryView({
                     onClick={() => {
                       setTab(item.id);
                     }}
-                    className={`border-b-2 py-2 text-xs font-medium ${
+                    className={`border-b-2 py-2.5 text-[13px] font-medium ${
                       tab === item.id
                         ? "border-[var(--accent)] text-[var(--accent-text)]"
                         : "border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]"
@@ -298,7 +296,7 @@ export function HistoryView({
                   <div className="max-w-3xl space-y-5">
                     {activeRun.verification && (
                       <div
-                        className="divide-y border-y text-xs"
+                        className="divide-y border-y text-sm"
                         style={{ borderColor: "var(--border-hairline)" }}
                       >
                         {[
@@ -320,7 +318,7 @@ export function HistoryView({
                         ].map(([label, val]) => (
                           <div
                             key={label}
-                            className="flex items-center justify-between py-2"
+                            className="flex items-center justify-between py-2.5"
                             style={{ borderColor: "var(--border-hairline)" }}
                           >
                             <span style={{ color: "var(--text-secondary)" }}>{label}</span>
@@ -332,7 +330,7 @@ export function HistoryView({
 
                     {activeRun.backup && (
                       <div
-                        className="divide-y border-y text-xs"
+                        className="divide-y border-y text-sm"
                         style={{ borderColor: "var(--border-hairline)" }}
                       >
                         {[
@@ -354,7 +352,7 @@ export function HistoryView({
                         ].map(([label, val]) => (
                           <div
                             key={label}
-                            className="flex items-center justify-between py-2"
+                            className="flex items-center justify-between py-2.5"
                             style={{ borderColor: "var(--border-hairline)" }}
                           >
                             <span style={{ color: "var(--text-secondary)" }}>{label}</span>
@@ -365,11 +363,11 @@ export function HistoryView({
                     )}
 
                     {activeRun.backup && activeRun.backup.mirror_actions.length > 0 && (
-                      <div className="space-y-1.5 text-xs">
+                      <div className="space-y-1.5 text-[13px]">
                         <div className="font-medium" style={{ color: "var(--text-secondary)" }}>
                           {t.historyMirrorActions}
                         </div>
-                        <div className="space-y-1 font-mono text-[11px]" style={{ color: "var(--text-muted)" }}>
+                        <div className="space-y-1 font-mono text-xs" style={{ color: "var(--text-muted)" }}>
                           {activeRun.backup.mirror_actions.map((m) => (
                             <div key={m.relative_path} className="break-all">
                               {m.relative_path} ({formatBytes(m.size_bytes)}) →{" "}
@@ -383,18 +381,18 @@ export function HistoryView({
                 )}
 
                 {tab === "skipped" && (
-                  <div className="space-y-1 font-mono text-xs">
+                  <div className="space-y-1 font-mono text-[13px]">
                     {skippedItems.length === 0 ? (
                       <span style={{ color: "var(--text-muted)" }}>0</span>
                     ) : (
                       skippedItems.map((sk) => (
                         <div
                           key={sk.path}
-                          className="flex items-center justify-between gap-2 border-b py-1.5"
+                          className="flex items-center justify-between gap-2 border-b py-2"
                           style={{ borderColor: "var(--border-hairline)" }}
                         >
                           <span className="break-all">{sk.path}</span>
-                          <span className="shrink-0 text-[11px] text-amber-600 dark:text-amber-400">
+                          <span className="shrink-0 text-xs text-amber-600 dark:text-amber-400">
                             {sk.reason.kind}
                           </span>
                         </div>
@@ -404,22 +402,21 @@ export function HistoryView({
                 )}
 
                 {tab === "excluded" && (
-                  <div className="space-y-1 font-mono text-xs">
+                  <div className="space-y-1 font-mono text-[13px]">
                     {excludedItems.length === 0 ? (
                       <span style={{ color: "var(--text-muted)" }}>0</span>
                     ) : (
                       excludedItems.map((ex) => (
                         <div
                           key={ex.path}
-                          className="flex items-center justify-between gap-2 border-b py-1.5"
+                          className="flex items-center justify-between gap-2 border-b py-2"
                           style={{ borderColor: "var(--border-hairline)" }}
                         >
                           <span className="break-all">{ex.path}</span>
-                          <span className="shrink-0 text-[11px]" style={{ color: "var(--text-muted)" }}>
+                          <span className="shrink-0 text-xs" style={{ color: "var(--text-muted)" }}>
                             {ex.reason.kind === "virtual_kernel_fs" && ex.reason.fstype}
                             {ex.reason.kind === "duplicate_mount" && `→ ${ex.reason.canonical}`}
-                            {ex.reason.kind === "symlink_alias" &&
-                              `→ ${ex.reason.target ?? "?"}`}
+                            {ex.reason.kind === "symlink_alias" && `→ ${ex.reason.target ?? "?"}`}
                           </span>
                         </div>
                       ))
@@ -428,7 +425,7 @@ export function HistoryView({
                 )}
 
                 {tab === "markdown" && (
-                  <pre className="whitespace-pre-wrap font-mono text-xs leading-relaxed">
+                  <pre className="whitespace-pre-wrap font-mono text-[13px] leading-relaxed">
                     {markdown}
                   </pre>
                 )}
