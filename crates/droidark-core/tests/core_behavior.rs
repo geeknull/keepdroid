@@ -1363,6 +1363,59 @@ fn three_way_verification_separates_live_phone_changes_from_real_transfer_failur
         .ends_with("dropped.bin"));
 }
 
+#[tokio::test]
+async fn cancelling_backup_with_full_channel_exits_promptly_without_deadlock() {
+    let fake = FakeDeviceBackend::new();
+    fake.add_device(sample_device());
+    // Add 14 top-level folders (exceeding `mpsc::channel(6)` capacity) so the producer is parked
+    // on `tx.send` when cancellation fires.
+    for i in 0..14 {
+        let path = format!("/storage/emulated/0/Folder_{i:02}/payload.bin");
+        fake.add_file(&path, vec![b'z'; 64], 1_700_000_100 + i, true);
+    }
+
+    let cancel = CancelToken::new();
+    let device = resolve_online_device(&fake, None, &cancel).await.unwrap();
+    let tmp = tempdir().unwrap();
+    let history = HistoryStore::open_at(tmp.path().join("history"));
+
+    let cancel_trigger = cancel.clone();
+    let sink = droidark_core::CallbackEventSink::new(move |ev| {
+        if let droidark_core::CoreEvent::QueueItemUpdated { status, .. } = ev {
+            if status == "transferring" {
+                cancel_trigger.cancel();
+            }
+        }
+    });
+
+    let req = BackupRequest {
+        serial: device.serial.clone(),
+        scope: ScanScope::AllUserStorage,
+        mode: BackupMode::NewSnapshot {
+            dest_root: tmp.path().to_path_buf(),
+            folder_name: Some("cancelled-snap".to_string()),
+        },
+        incremental_mode: IncrementalCompareMode::default(),
+        verify_after_backup: true,
+        verify_level: VerifyLevel::FastStrict,
+        export_app_inventory: false,
+        export_apks: false,
+        locale: Locale::EnUs,
+    };
+
+    let result = tokio::time::timeout(
+        std::time::Duration::from_secs(3),
+        run_backup(&fake, &history, &device, &req, "desktop", &cancel, &sink),
+    )
+    .await
+    .expect("backup cancellation must not deadlock on a full bounded channel");
+
+    assert!(matches!(result, Err(CoreError::Cancelled)));
+    let runs = history.list_runs().unwrap();
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0].status, RunStatus::Cancelled);
+}
+
 fn create_zip_with_entry(zip_path: &Path, entry_name: &str, data: &[u8]) {
     let file = File::create(zip_path).unwrap();
     let mut writer = zip::ZipWriter::new(file);

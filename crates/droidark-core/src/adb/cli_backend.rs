@@ -937,9 +937,18 @@ impl DeviceBackend for AdbCliBackend {
                     _ = ticker.tick() => {
                         let local_probe = local_dir.to_path_buf();
                         let remote_prefix = remote_dir.as_str().to_string();
-                        if let Ok((bytes, files, latest_rel)) = tokio::task::spawn_blocking(move || {
-                            measure_local_dir_written(&local_probe)
-                        }).await {
+                        let probe_res = tokio::select! {
+                            _ = cancel.cancelled() => {
+                                let _ = child.kill().await;
+                                let _ = child.wait().await;
+                                stderr_task.abort();
+                                return Err(CoreError::Cancelled);
+                            }
+                            res = tokio::task::spawn_blocking(move || {
+                                measure_local_dir_written(&local_probe)
+                            }) => res,
+                        };
+                        if let Ok((bytes, files, latest_rel)) = probe_res {
                             if bytes != last_disk_bytes || files != last_disk_files {
                                 last_disk_bytes = bytes;
                                 last_disk_files = files;

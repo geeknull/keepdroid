@@ -840,19 +840,20 @@ async fn files_download_batch(
                 planned_bytes.fetch_add(item_bytes, Ordering::Relaxed);
                 emit_global(item.remote_path.clone(), 0, 0);
 
-                if tx
-                    .send(PlannedDownload {
-                        remote,
-                        dest,
-                        label: item.name.clone(),
-                        is_dir: item.is_dir,
-                        item_files,
-                        item_bytes,
-                        expected_files,
-                    })
-                    .await
-                    .is_err()
-                {
+                let planned = PlannedDownload {
+                    remote,
+                    dest,
+                    label: item.name.clone(),
+                    is_dir: item.is_dir,
+                    item_files,
+                    item_bytes,
+                    expected_files,
+                };
+                let send_res = tokio::select! {
+                    _ = token.cancelled() => return Err(droidark_core::CoreError::Cancelled),
+                    res = tx.send(planned) => res,
+                };
+                if send_res.is_err() {
                     break;
                 }
             }
@@ -873,7 +874,10 @@ async fn files_download_batch(
                 timestamp: chrono::Utc::now(),
             });
 
-            while let Some(job) = rx.recv().await {
+            while let Some(job) = tokio::select! {
+                _ = token.cancelled() => return Err(droidark_core::CoreError::Cancelled),
+                item = rx.recv() => item,
+            } {
                 token.check()?;
                 let item_id = job.remote.to_string();
                 emit(CoreEvent::QueueItemUpdated {
@@ -1033,9 +1037,7 @@ async fn files_download_batch(
             Ok::<Vec<String>, droidark_core::CoreError>(warnings)
         };
 
-        let (p_res, c_res) = tokio::join!(producer, consumer);
-        p_res?;
-        let warnings = c_res?;
+        let ((), warnings) = tokio::try_join!(producer, consumer)?;
 
         Ok::<BatchTransferSummary, droidark_core::CoreError>(BatchTransferSummary {
             completed_files: completed_files.load(Ordering::Relaxed),

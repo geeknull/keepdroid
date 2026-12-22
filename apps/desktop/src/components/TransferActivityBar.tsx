@@ -21,6 +21,7 @@ import type { TranslationKeys } from "../i18n/translations";
 import { formatBytes } from "../lib/format";
 import { isExpectedSystemSkip } from "../lib/skipClassification";
 import type { CoreEvent, DevicePackageHint, Locale } from "../types/droidark";
+import { ActionDialog } from "./ActionDialog";
 import { DirectoryBadgeTip } from "./DirectoryBadgeTip";
 import { ReadOnlyArchiveBrowser } from "./ReadOnlyArchiveBrowser";
 
@@ -236,6 +237,7 @@ export function TransferActivityBar({
   const [browseTarget, setBrowseTarget] = useState<BrowseTarget | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [cancelling, setCancelling] = useState(false);
+  const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
   const activeRowRef = useRef<HTMLLIElement | null>(null);
   const prevCollapseSignalRef = useRef(collapseSignal);
   const dragStateRef = useRef<{ startY: number; startHeight: number; latestHeight: number } | null>(
@@ -244,11 +246,18 @@ export function TransferActivityBar({
 
   useEffect(() => {
     setCancelling(false);
+    setConfirmCancelOpen(false);
     setExpanded(true);
     setMaximized(false);
     setDetailTab("queue");
     setBrowseTarget(null);
   }, [session.startedAtMs]);
+
+  useEffect(() => {
+    if (session.status !== "running") {
+      setConfirmCancelOpen(false);
+    }
+  }, [session.status]);
 
   useEffect(() => {
     if (collapseSignal === prevCollapseSignalRef.current) return;
@@ -736,8 +745,7 @@ export function TransferActivityBar({
                 type="button"
                 disabled={cancelling}
                 onClick={() => {
-                  setCancelling(true);
-                  onCancel();
+                  setConfirmCancelOpen(true);
                 }}
                 className="flex items-center gap-1 rounded-md bg-red-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50"
               >
@@ -1228,6 +1236,30 @@ export function TransferActivityBar({
           </div>
         </div>
       )}
+
+      <ActionDialog
+        dialog={
+          confirmCancelOpen && session.status === "running"
+            ? {
+                kind: "confirm",
+                title: t.actCancelConfirmTitle,
+                message: t.actCancelConfirmBody,
+                detailPath: `${session.title} → ${effectiveArchiveRoot}`,
+                confirmLabel: t.actCancelConfirmYes,
+                cancelLabel: t.actCancelConfirmKeep,
+                danger: true,
+                onConfirm: async () => {
+                  setCancelling(true);
+                  onCancel();
+                  return Promise.resolve();
+                },
+              }
+            : null
+        }
+        onClose={() => {
+          setConfirmCancelOpen(false);
+        }}
+      />
     </div>
   );
 }

@@ -551,7 +551,11 @@ where
                 scan_skips: unit_scan_unexpected_skips,
             };
 
-            if tx.send(scanned).await.is_err() {
+            let send_res = tokio::select! {
+                _ = cancel.cancelled() => return Err(CoreError::Cancelled),
+                res = tx.send(scanned) => res,
+            };
+            if send_res.is_err() {
                 break;
             }
         }
@@ -574,7 +578,10 @@ where
         let mut transfer_skipped: Vec<SkippedEntry> = Vec::new();
         let mut announced_transfer = false;
 
-        while let Some(unit) = rx.recv().await {
+        while let Some(unit) = tokio::select! {
+            _ = cancel.cancelled() => return Err(CoreError::Cancelled),
+            item = rx.recv() => item,
+        } {
             cancel.check()?;
             if unit.transfer_files == 0 {
                 let status = if unit.skipped_unchanged_files > 0 {
@@ -911,9 +918,12 @@ where
         ))
     };
 
-    let (prod_res, cons_res) = tokio::join!(producer_fut, consumer_fut);
-    let (mut combined_manifest, all_case_collisions) = prod_res?;
-    let (fast_dir_streams, isolated_error_dirs, transfer_skipped) = cons_res?;
+    // Use `try_join!` so cancellation or error on either side drops the sibling immediately
+    // instead of deadlocking a producer parked on a full bounded `mpsc::channel`.
+    let (
+        (mut combined_manifest, all_case_collisions),
+        (fast_dir_streams, isolated_error_dirs, transfer_skipped),
+    ) = tokio::try_join!(producer_fut, consumer_fut)?;
 
     combined_manifest.skipped.extend(transfer_skipped);
     combined_manifest.skipped = dedup_skipped(combined_manifest.skipped);
