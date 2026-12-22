@@ -1,6 +1,12 @@
 import type { Locale } from "../types/droidark";
 
+export type DirectoryTagTone = "neutral" | "media" | "app" | "system" | "cache";
+
 export interface DirectoryTip {
+  /** Concise 2-4 character category badge shown in transfer queues and tags. */
+  tag: string;
+  /** Visual tone for subtle badge styling. */
+  tone: DirectoryTagTone;
   /** Short scannable inline hint displayed right beside the directory name. */
   short: string;
   /** Fuller explanation shown in the hover tooltip. */
@@ -10,6 +16,9 @@ export interface DirectoryTip {
 }
 
 interface BilingualTip {
+  zhTag: string;
+  enTag: string;
+  tone: DirectoryTagTone;
   zhShort: string;
   zhDetail: string;
   enShort: string;
@@ -17,86 +26,132 @@ interface BilingualTip {
   isVirtualKernel?: boolean;
 }
 
+/**
+ * Curated Android root (`/`) partition and mount guide, authored directly from AOSP and Linux
+ * filesystem conventions under DroidArk's MIT/Apache-2.0 dual license.
+ */
 const ROOT_DIR_GUIDE: Record<string, BilingualTip> = {
   "/storage": {
+    zhTag: "用户存储",
+    enTag: "Storage",
+    tone: "media",
     zhShort: "用户存储总入口",
     zhDetail: "包含手机内置存储 (emulated/0)、应用双开空间和外置 SD 卡，是日常备份的核心目录。",
     enShort: "User storage root",
     enDetail: "Contains internal user storage (emulated/0), secondary/dual-app profiles, and external SD cards.",
   },
   "/sdcard": {
+    zhTag: "存储链接",
+    enTag: "Symlink",
+    tone: "cache",
     zhShort: "内置存储快捷链接",
     zhDetail: "指向 /storage/emulated/0 的软链接；全盘备份时会自动去重，不会重复拷贝。",
     enShort: "Internal storage link",
     enDetail: "Symlink to /storage/emulated/0. Automatically deduplicated during full-root backups.",
   },
   "/data": {
+    zhTag: "系统私有",
+    enTag: "Private",
+    tone: "system",
     zhShort: "应用与系统私有数据",
     zhDetail: "存放应用数据库、账号配置与加密分区；未 Root 设备上由系统锁定，无法直接读取。",
     enShort: "Private app & system data",
     enDetail: "Stores private app databases and system state. Restricted by Android SELinux without Root.",
   },
   "/data_mirror": {
+    zhTag: "系统镜像",
+    enTag: "Mirror",
+    tone: "system",
     zhShort: "私有数据挂载镜像",
     zhDetail: "Android 11+ 用于隔离应用数据视图的内核绑定挂载目录，未 Root 不可读。",
     enShort: "Data mount mirror",
     enDetail: "Android 11+ isolated bind-mount mirror for app data; restricted without Root.",
   },
   "/system": {
+    zhTag: "系统分区",
+    enTag: "System",
+    tone: "system",
     zhShort: "Android 系统核心",
     zhDetail: "存放操作系统框架、系统应用与运行库（只读分区，一般无需日常备份）。",
     enShort: "Android OS core",
     enDetail: "Read-only partition holding Android framework, system apps, and core libraries.",
   },
   "/system_ext": {
+    zhTag: "系统扩展",
+    enTag: "SysExt",
+    tone: "system",
     zhShort: "系统扩展组件",
     zhDetail: "厂商或 AOSP 扩展的系统框架与模块（只读分区）。",
     enShort: "System extensions",
     enDetail: "Read-only partition for extended system framework modules.",
   },
   "/vendor": {
+    zhTag: "硬件驱动",
+    enTag: "Vendor",
+    tone: "system",
     zhShort: "硬件驱动与底层固件",
     zhDetail: "芯片平台驱动、HAL 接口与机型硬件适配组件（只读分区）。",
     enShort: "Hardware drivers & HAL",
     enDetail: "Read-only SoC drivers, vendor HALs, and hardware libraries.",
   },
   "/product": {
+    zhTag: "机型组件",
+    enTag: "Product",
+    tone: "system",
     zhShort: "机型定制与预装组件",
     zhDetail: "面向具体机型的系统预装应用与配置资源（只读分区）。",
     enShort: "Product apps & overlays",
     enDetail: "Device-specific bundled apps, overlays, and product resources (read-only).",
   },
   "/odm": {
+    zhTag: "ODM 分区",
+    enTag: "ODM",
+    tone: "system",
     zhShort: "ODM 硬件定制配置",
     zhDetail: "代工厂或具体硬件变体的底层配置与驱动（只读）。",
     enShort: "ODM hardware config",
     enDetail: "Original design manufacturer board-specific configs and drivers.",
   },
   "/oem": {
+    zhTag: "厂商配置",
+    enTag: "OEM",
+    tone: "system",
     zhShort: "厂商 / 运营商配置",
     zhDetail: "运营商或品牌定制的参数配置目录（只读）。",
     enShort: "OEM / carrier config",
     enDetail: "Carrier or OEM preset configuration partition.",
   },
   "/apex": {
+    zhTag: "系统模块",
+    enTag: "APEX",
+    tone: "system",
     zhShort: "模块化系统更新包",
     zhDetail: "Android Mainline 独立升级的系统组件挂载区（如编解码器、网络栈、ART）。",
     enShort: "Mainline APEX modules",
     enDetail: "Mounted Android Project Mainline system modules (ART, media, networking).",
   },
   "/etc": {
+    zhTag: "系统配置",
+    enTag: "Config",
+    tone: "system",
     zhShort: "系统全局配置文件",
     zhDetail: "通常链接至 /system/etc，存放 hosts、权限清单与网络参数。",
     enShort: "System config files",
     enDetail: "Usually links to /system/etc; stores hosts, permissions, and system configs.",
   },
   "/bin": {
+    zhTag: "系统命令",
+    enTag: "Binaries",
+    tone: "system",
     zhShort: "系统命令行工具",
     zhDetail: "指向 /system/bin，存放 shell、toybox 等基础系统可执行程序。",
     enShort: "System CLI binaries",
     enDetail: "Links to /system/bin containing shell and toybox utilities.",
   },
   "/proc": {
+    zhTag: "虚拟内核",
+    enTag: "Virtual",
+    tone: "cache",
     zhShort: "内核运行态（虚拟）",
     zhDetail: "Linux 内核在内存中实时生成的进程与硬件状态，并非磁盘文件；备份时自动跳过以防卡死。",
     enShort: "Kernel runtime (virtual)",
@@ -104,6 +159,9 @@ const ROOT_DIR_GUIDE: Record<string, BilingualTip> = {
     isVirtualKernel: true,
   },
   "/sys": {
+    zhTag: "虚拟内核",
+    enTag: "Virtual",
+    tone: "cache",
     zhShort: "硬件设备树（虚拟）",
     zhDetail: "Linux 内核 sysfs 硬件控制接口，并非真实文件；备份时自动跳过。",
     enShort: "Kernel sysfs (virtual)",
@@ -111,6 +169,9 @@ const ROOT_DIR_GUIDE: Record<string, BilingualTip> = {
     isVirtualKernel: true,
   },
   "/dev": {
+    zhTag: "虚拟内核",
+    enTag: "Virtual",
+    tone: "cache",
     zhShort: "硬件设备节点（虚拟）",
     zhDetail: "屏幕、传感器、块设备等内核节点文件，并非用户数据；备份时自动跳过。",
     enShort: "Device nodes (virtual)",
@@ -118,6 +179,9 @@ const ROOT_DIR_GUIDE: Record<string, BilingualTip> = {
     isVirtualKernel: true,
   },
   "/d": {
+    zhTag: "虚拟内核",
+    enTag: "Virtual",
+    tone: "cache",
     zhShort: "内核调试接口（虚拟）",
     zhDetail: "DebugFS 调试挂载链接，仅用于内核排障，不含用户文件。",
     enShort: "Kernel debugfs (virtual)",
@@ -125,6 +189,9 @@ const ROOT_DIR_GUIDE: Record<string, BilingualTip> = {
     isVirtualKernel: true,
   },
   "/config": {
+    zhTag: "虚拟内核",
+    enTag: "Virtual",
+    tone: "cache",
     zhShort: "内核动态配置（虚拟）",
     zhDetail: "Linux ConfigFS 虚拟挂载点，用于 USB 复合设备等内核参数。",
     enShort: "Kernel configfs (virtual)",
@@ -132,6 +199,9 @@ const ROOT_DIR_GUIDE: Record<string, BilingualTip> = {
     isVirtualKernel: true,
   },
   "/acct": {
+    zhTag: "虚拟内核",
+    enTag: "Virtual",
+    tone: "cache",
     zhShort: "进程资源计费（虚拟）",
     zhDetail: "内核 cgroup 进程 CPU/资源统计虚拟目录。",
     enShort: "Process accounting (virtual)",
@@ -139,114 +209,171 @@ const ROOT_DIR_GUIDE: Record<string, BilingualTip> = {
     isVirtualKernel: true,
   },
   "/mnt": {
+    zhTag: "挂载点",
+    enTag: "Mounts",
+    tone: "system",
     zhShort: "系统临时挂载点",
     zhDetail: "包含外部存储和运行期绑定视图；重复挂载在备份时自动去重。",
     enShort: "System mount points",
     enDetail: "Runtime and external mount views; duplicate bind mounts are deduplicated automatically.",
   },
   "/cache": {
+    zhTag: "系统缓存",
+    enTag: "Cache",
+    tone: "cache",
     zhShort: "系统升级与恢复缓存",
     zhDetail: "OTA 更新包与 Recovery 临时缓存目录，未 Root 通常无权访问。",
     enShort: "OTA & recovery cache",
     enDetail: "Temporary OTA update and recovery cache partition; restricted without Root.",
   },
   "/metadata": {
+    zhTag: "加密元数据",
+    enTag: "Metadata",
+    tone: "system",
     zhShort: "分区加密与升级元数据",
     zhDetail: "存放文件级加密密钥元数据与 A/B 升级状态，由系统严格锁定。",
     enShort: "Encryption & OTA metadata",
     enDetail: "Stores FBE encryption and update metadata; strictly locked by Android.",
   },
   "/efs": {
+    zhTag: "基带校准",
+    enTag: "Baseband",
+    tone: "system",
     zhShort: "基带与 IMEI 校准区",
     zhDetail: "存放基带、Wi-Fi MAC 和设备序列号等敏感分区，非 Root 不可读。",
     enShort: "Baseband & IMEI calibration",
     enDetail: "Sensitive baseband/IMEI calibration partition; restricted without Root.",
   },
   "/persist": {
+    zhTag: "校准分区",
+    enTag: "Persist",
+    tone: "system",
     zhShort: "传感器与设备校准区",
     zhDetail: "存放摄像头、指纹、蓝牙等出厂校准参数，未 Root 不可读。",
     enShort: "Factory sensor calibration",
     enDetail: "Factory calibration data for sensors and radios; restricted without Root.",
   },
   "/linkerconfig": {
+    zhTag: "系统运行",
+    enTag: "Linker",
+    tone: "system",
     zhShort: "动态链接器命名空间",
     zhDetail: "开机时动态生成的共享库加载规则，无用户数据。",
     enShort: "Linker namespaces",
     enDetail: "Boot-generated dynamic linker namespace configuration.",
   },
   "/debug_ramdisk": {
+    zhTag: "引导盘",
+    enTag: "Ramdisk",
+    tone: "cache",
     zhShort: "启动调试内存盘",
     zhDetail: "Android 早期引导阶段挂载的临时内存目录。",
     enShort: "Boot debug ramdisk",
     enDetail: "Temporary ramdisk mounted during early boot.",
   },
   "/postinstall": {
+    zhTag: "OTA 挂载",
+    enTag: "OTA",
+    tone: "cache",
     zhShort: "OTA 后置脚本挂载点",
     zhDetail: "无缝系统更新完成前用于执行后置脚本的空挂载目录。",
     enShort: "OTA postinstall mount",
     enDetail: "Mount point used during A/B seamless OTA updates.",
   },
   "/second_stage_resources": {
+    zhTag: "引导资源",
+    enTag: "Boot",
+    tone: "system",
     zhShort: "二阶段启动资源",
     zhDetail: "系统引导第二阶段使用的只读启动资源。",
     enShort: "Second-stage boot resources",
     enDetail: "Read-only resources used during second-stage Android init.",
   },
   "/lost+found": {
+    zhTag: "碎片回收",
+    enTag: "Recovery",
+    tone: "cache",
     zhShort: "文件系统碎片回收区",
     zhDetail: "磁盘异常修复时回收的孤立文件块，通常为空且仅限 Root 读取。",
     enShort: "Filesystem recovery scraps",
     enDetail: "Orphaned blocks recovered by fsck; normally empty and root-only.",
   },
   "/mi_ext": {
+    zhTag: "小米扩展",
+    enTag: "MIUI Ext",
+    tone: "system",
     zhShort: "小米系统定制扩展",
     zhDetail: "MIUI / HyperOS 机型扩展配置与资源分区（只读）。",
     enShort: "Xiaomi ROM extensions",
     enDetail: "MIUI / HyperOS device customization partition (read-only).",
   },
   "/cust": {
+    zhTag: "区域定制",
+    enTag: "Cust",
+    tone: "system",
     zhShort: "厂商区域定制分区",
     zhDetail: "存放地区化预置配置与主题资源（只读）。",
     enShort: "Regional ROM customization",
     enDetail: "Vendor regional configuration and preset assets (read-only).",
   },
   "/firmware": {
+    zhTag: "底层固件",
+    enTag: "Firmware",
+    tone: "system",
     zhShort: "基带与协处理器固件",
     zhDetail: "调制解调器、Wi-Fi 和音频 DSP 固件镜像（只读）。",
     enShort: "Modem & DSP firmware",
     enDetail: "Read-only radio, modem, and coprocessor firmware images.",
   },
   "/bt_firmware": {
+    zhTag: "蓝牙固件",
+    enTag: "BT FW",
+    tone: "system",
     zhShort: "蓝牙芯片固件",
     zhDetail: "蓝牙模块底层固件镜像（只读）。",
     enShort: "Bluetooth firmware",
     enDetail: "Read-only Bluetooth controller firmware.",
   },
   "/dsp": {
+    zhTag: "DSP 固件",
+    enTag: "DSP",
+    tone: "system",
     zhShort: "数字信号处理器固件",
     zhDetail: "高通 Hexagon DSP 音频/影像加速固件（只读）。",
     enShort: "DSP firmware",
     enDetail: "Read-only Hexagon DSP libraries and firmware.",
   },
   "/tmp": {
+    zhTag: "临时目录",
+    enTag: "Temp",
+    tone: "cache",
     zhShort: "临时文件目录",
     zhDetail: "系统或脚本运行期使用的临时缓存区，重启后清空。",
     enShort: "Temporary files",
     enDetail: "Transient scratch directory cleared across reboots.",
   },
   "/storage/emulated": {
+    zhTag: "用户存储",
+    enTag: "Storage",
+    tone: "media",
     zhShort: "多用户内置存储",
     zhDetail: "按用户 ID 区分主空间 (0) 与双开/分身空间 (如 999)。",
     enShort: "Multi-user internal storage",
     enDetail: "Separates primary user storage (0) from work or dual-app profiles (e.g., 999).",
   },
   "/storage/emulated/0": {
+    zhTag: "主存储",
+    enTag: "Primary",
+    tone: "media",
     zhShort: "主用户内置存储",
     zhDetail: "日常使用的手机主存储空间，包含相册、下载、文档和 Android/data。",
     enShort: "Primary user storage",
     enDetail: "Main internal storage holding photos, downloads, documents, and Android/data.",
   },
   "/storage/self": {
+    zhTag: "存储别名",
+    enTag: "Alias",
+    tone: "cache",
     zhShort: "当前进程存储视图",
     zhDetail: "系统为当前进程映射的存储别名，备份时自动去重。",
     enShort: "Process storage alias",
@@ -254,157 +381,749 @@ const ROOT_DIR_GUIDE: Record<string, BilingualTip> = {
   },
 };
 
+/**
+ * Curated Android shared storage (`/storage/emulated/0/...`) guide covering AOSP standard
+ * `Environment.DIRECTORY_*` folders, OEM ROM folders, and common app-created directories.
+ */
 const USER_STORAGE_GUIDE: Record<string, BilingualTip> = {
+  // --- AOSP standard user media & document directories ---
   dcim: {
+    zhTag: "相机相册",
+    enTag: "Camera",
+    tone: "media",
     zhShort: "相机照片与截图（建议备份）",
-    zhDetail: "存放相机拍摄的原图、视频以及系统截屏，是最核心的个人影像目录。",
+    zhDetail: "Android 标准数码影像目录 (DCIM)，存放相机原图、视频与系统截屏，是最核心的个人影像资产。",
     enShort: "Camera photos & screenshots",
-    enDetail: "Original camera photos, videos, and screenshots. High-priority backup target.",
+    enDetail: "Standard Android DCIM folder for original camera photos, videos, and screenshots.",
   },
   "dcim/camera": {
+    zhTag: "相机原图",
+    enTag: "Camera",
+    tone: "media",
     zhShort: "相机原图与视频",
     zhDetail: "系统相机默认保存的照片与录像文件。",
     enShort: "Camera roll",
     enDetail: "Default folder for photos and videos captured by the Camera app.",
   },
   "dcim/screenshots": {
+    zhTag: "系统截屏",
+    enTag: "Screenshots",
+    tone: "media",
     zhShort: "系统截屏图片",
     zhDetail: "手机屏幕截图保存位置。",
     enShort: "Screenshots",
     enDetail: "Saved device screenshots.",
   },
+  "dcim/screenrecorder": {
+    zhTag: "屏幕录制",
+    enTag: "ScreenRec",
+    tone: "media",
+    zhShort: "系统录屏视频",
+    zhDetail: "系统内置录屏工具生成的视频文件。",
+    enShort: "Screen recordings",
+    enDetail: "Videos captured by the built-in screen recorder.",
+  },
   pictures: {
+    zhTag: "相册图片",
+    enTag: "Pictures",
+    tone: "media",
     zhShort: "相册与应用保存的图片",
-    zhDetail: "微信、浏览器、修图软件和社交应用保存到相册的图片。",
+    zhDetail: "微信、浏览器、修图软件和社交应用保存到相册的图片与表情图。",
     enShort: "App-saved images",
     enDetail: "Images saved from messaging apps, browsers, and photo editors.",
   },
+  "pictures/weixin": {
+    zhTag: "微信图片",
+    enTag: "WeChat",
+    tone: "media",
+    zhShort: "微信保存到相册的图片",
+    zhDetail: "在微信聊天或朋友圈手动点击“保存图片”后的输出目录。",
+    enShort: "WeChat saved photos",
+    enDetail: "Photos manually saved to the gallery from WeChat.",
+  },
+  "pictures/screenshots": {
+    zhTag: "系统截屏",
+    enTag: "Screenshots",
+    tone: "media",
+    zhShort: "系统截屏图片",
+    zhDetail: "Android 标准截屏输出目录。",
+    enShort: "Screenshots",
+    enDetail: "Standard Android screenshot output folder.",
+  },
   movies: {
+    zhTag: "视频影片",
+    enTag: "Videos",
+    tone: "media",
     zhShort: "视频与录屏文件",
     zhDetail: "屏幕录制、视频剪辑导出和保存的本地影片。",
     enShort: "Videos & screen recordings",
     enDetail: "Screen recordings, exported video edits, and saved clips.",
   },
   download: {
+    zhTag: "下载文件",
+    enTag: "Downloads",
+    tone: "media",
     zhShort: "浏览器与应用下载",
     zhDetail: "浏览器、微信/QQ 和各类应用下载的安装包、文档与压缩包。",
     enShort: "Downloads",
     enDetail: "Files, APKs, archives, and documents downloaded by browsers and apps.",
   },
   documents: {
+    zhTag: "个人文档",
+    enTag: "Documents",
+    tone: "media",
     zhShort: "文档与办公文件",
     zhDetail: "PDF、Word/Excel、电子书以及应用导出的备份或账单文件。",
     enShort: "Documents & exports",
     enDetail: "PDFs, office files, notes, and app exports.",
   },
   music: {
+    zhTag: "本地音乐",
+    enTag: "Music",
+    tone: "media",
     zhShort: "本地音乐与音频",
-    zhDetail: "本地音乐文件及音乐播放器缓存曲目。",
+    zhDetail: "本地音乐文件及音乐播放器下载曲目。",
     enShort: "Local music & audio",
     enDetail: "Local music tracks and audio files.",
   },
   recordings: {
+    zhTag: "录音文件",
+    enTag: "Recordings",
+    tone: "media",
     zhShort: "系统录音与通话录音",
     zhDetail: "Android 12+ 标准录音机和语音备忘录保存位置。",
     enShort: "Voice & call recordings",
     enDetail: "Standard folder for voice recorder memos and call recordings.",
   },
+  alarms: {
+    zhTag: "闹钟铃声",
+    enTag: "Alarms",
+    tone: "neutral",
+    zhShort: "自定义闹钟铃声",
+    zhDetail: "Android 标准闹钟音频目录，用户手动添加的闹钟铃声存放在此。",
+    enShort: "Custom alarm tones",
+    enDetail: "Standard Android folder for user-added alarm sound files.",
+  },
+  ringtones: {
+    zhTag: "来电铃声",
+    enTag: "Ringtones",
+    tone: "neutral",
+    zhShort: "自定义来电铃声",
+    zhDetail: "Android 标准来电铃声目录，用户手动添加的铃声音频存放在此。",
+    enShort: "Custom ringtones",
+    enDetail: "Standard Android folder for user-added phone ringtone files.",
+  },
+  notifications: {
+    zhTag: "提示音效",
+    enTag: "Tones",
+    tone: "neutral",
+    zhShort: "自定义通知提示音",
+    zhDetail: "Android 标准通知提示音目录，用于短信与应用消息自定义音效。",
+    enShort: "Notification tones",
+    enDetail: "Standard Android folder for custom notification alert sound files.",
+  },
+  audiobooks: {
+    zhTag: "有声书",
+    enTag: "Audiobooks",
+    tone: "media",
+    zhShort: "有声书文件",
+    zhDetail: "Android 10+ 标准离线有声读物存放目录。",
+    enShort: "Audiobooks",
+    enDetail: "Standard Android folder for offline audiobook media.",
+  },
+  podcasts: {
+    zhTag: "播客节目",
+    enTag: "Podcasts",
+    tone: "media",
+    zhShort: "播客离线节目",
+    zhDetail: "Android 标准播客目录，存放播客应用下载的离线音频节目。",
+    enShort: "Podcasts",
+    enDetail: "Standard Android folder for offline podcast episodes.",
+  },
+
+  // --- Android app external sandbox ---
   android: {
+    zhTag: "应用数据",
+    enTag: "App Data",
+    tone: "app",
     zhShort: "应用数据、游戏包与媒体",
     zhDetail: "包含 Android/data（微信/应用聊天与附件）、Android/obb（大型游戏包）和 Android/media。",
     enShort: "App data, OBB & media",
     enDetail: "Contains Android/data (app caches & chat attachments), Android/obb (game packs), and Android/media.",
   },
   "android/data": {
+    zhTag: "应用数据",
+    enTag: "App Data",
+    tone: "app",
     zhShort: "应用外部数据与聊天附件",
     zhDetail: "存放微信/QQ 聊天图片文件及各应用外部数据；DroidArk 不会静默跳过此目录。",
     enShort: "App external data & attachments",
     enDetail: "Stores external app data and messaging attachments. Included explicitly by DroidArk.",
   },
   "android/obb": {
+    zhTag: "游戏数据包",
+    enTag: "Game OBB",
+    tone: "app",
     zhShort: "大型游戏数据包",
     zhDetail: "大型 3D 游戏下载的扩展资源包 (.obb)。",
     enShort: "Large game OBB packs",
     enDetail: "Expansion resource packs (.obb) for large Android games.",
   },
   "android/media": {
+    zhTag: "应用媒体",
+    enTag: "App Media",
+    tone: "app",
     zhShort: "应用公开媒体目录",
-    zhDetail: "Android 11+ 聊天与创作类应用存放共享媒体文件的标准目录。",
+    zhDetail: "Android 11+ 聊天与创作类应用存放共享媒体文件的标准目录（如 WhatsApp/微信媒体）。",
     enShort: "Shared app media",
     enDetail: "Android 11+ standard folder for shared media created by apps.",
   },
+
+  // --- OEM / ROM specific folders ---
   miui: {
+    zhTag: "小米系统",
+    enTag: "MIUI",
+    tone: "system",
     zhShort: "小米录音、相册与系统备份",
     zhDetail: "MIUI / HyperOS 存放通话录音、录音机、云相册缓存、主题和本地备份的目录。",
     enShort: "MIUI recordings & backups",
     enDetail: "Xiaomi MIUI / HyperOS recordings, gallery cache, themes, and local backups.",
   },
+  "miui/sound_recorder": {
+    zhTag: "小米录音",
+    enTag: "MIUI Rec",
+    tone: "media",
+    zhShort: "小米录音机与通话录音",
+    zhDetail: "MIUI / HyperOS 系统录音机和自动通话录音目录（重要个人数据）。",
+    enShort: "MIUI voice & call recordings",
+    enDetail: "Xiaomi voice recorder and automatic call recordings.",
+  },
+  "miui/backup": {
+    zhTag: "小米备份",
+    enTag: "MIUI Bak",
+    tone: "system",
+    zhShort: "小米本地系统备份",
+    zhDetail: "MIUI / HyperOS 系统“本地备份”功能生成的整机备份包。",
+    enShort: "MIUI local backups",
+    enDetail: "Local system backup packages created by Xiaomi Backup.",
+  },
+  coloros: {
+    zhTag: "OPPO 系统",
+    enTag: "ColorOS",
+    tone: "system",
+    zhShort: "OPPO / 一加系统资源与备份",
+    zhDetail: "ColorOS 存放系统备份、主题、壁纸与运行日志的目录。",
+    enShort: "ColorOS system assets",
+    enDetail: "OPPO / OnePlus ColorOS backups, themes, and system assets.",
+  },
+  heytap: {
+    zhTag: "欢太服务",
+    enTag: "HeyTap",
+    tone: "app",
+    zhShort: "OPPO / 一加欢太云与主题",
+    zhDetail: "欢太云服务、浏览器与系统组件产生的本地文件目录。",
+    enShort: "HeyTap cloud & services",
+    enDetail: "OPPO / OnePlus HeyTap cloud, browser, and theme assets.",
+  },
+  huawei: {
+    zhTag: "华为系统",
+    enTag: "Huawei",
+    tone: "system",
+    zhShort: "华为系统备份与主题",
+    zhDetail: "EMUI / HarmonyOS 存放系统本地备份、主题与系统服务资源的目录。",
+    enShort: "Huawei system assets",
+    enDetail: "Huawei EMUI / HarmonyOS local backups and system assets.",
+  },
+  honor: {
+    zhTag: "荣耀系统",
+    enTag: "Honor",
+    tone: "system",
+    zhShort: "荣耀 MagicOS 系统资源与备份",
+    zhDetail: "荣耀系统本地备份、录音与主题配置目录。",
+    enShort: "Honor system assets",
+    enDetail: "Honor MagicOS local backups and system assets.",
+  },
+  sounds: {
+    zhTag: "系统录音",
+    enTag: "Recordings",
+    tone: "media",
+    zhShort: "华为 / 荣耀系统录音",
+    zhDetail: "华为、荣耀等机型系统录音机与通话录音的默认存放目录。",
+    enShort: "OEM voice recordings",
+    enDetail: "Default voice and call recording directory on Huawei/Honor devices.",
+  },
+  samsung: {
+    zhTag: "三星系统",
+    enTag: "Samsung",
+    tone: "system",
+    zhShort: "三星 One UI 系统目录",
+    zhDetail: "三星系统应用、剪贴板或 Smart Switch 相关数据目录。",
+    enShort: "Samsung One UI folder",
+    enDetail: "Samsung system apps and One UI data folder.",
+  },
+  backup: {
+    zhTag: "本地备份",
+    enTag: "Backups",
+    tone: "system",
+    zhShort: "系统或工具本地备份",
+    zhDetail: "手机厂商系统备份或第三方备份工具生成的归档目录。",
+    enShort: "Local device backups",
+    enDetail: "Local backup archives created by OEM or third-party backup tools.",
+  },
+  twrp: {
+    zhTag: "Recovery",
+    enTag: "TWRP",
+    tone: "system",
+    zhShort: "TWRP 恢复模式备份与配置",
+    zhDetail: "第三方 Recovery (TWRP) 的整机备份与主题配置目录。",
+    enShort: "TWRP recovery backups",
+    enDetail: "TWRP custom recovery Nandroid backups and settings.",
+  },
+  swiftbackup: {
+    zhTag: "应用备份",
+    enTag: "Backup",
+    tone: "app",
+    zhShort: "Swift Backup 本地备份包",
+    zhDetail: "Swift Backup 备份的应用安装包与数据压缩包。",
+    enShort: "Swift Backup archives",
+    enDetail: "Local app/data backup archives created by Swift Backup.",
+  },
+
+  // --- Common third-party & Chinese app folders ---
   tencent: {
+    zhTag: "腾讯应用",
+    enTag: "Tencent",
+    tone: "app",
     zhShort: "微信 / QQ 公开文件目录",
-    zhDetail: "腾讯系应用存放下载文件、收发文档与旧版缓存的目录。",
+    zhDetail: "腾讯系应用存放下载文件、收发文档与旧版 MicroMsg / QQfile_recv 的目录。",
     enShort: "WeChat / QQ shared files",
     enDetail: "Shared downloads, received files, and legacy data from Tencent apps.",
   },
-  alarms: {
-    zhShort: "自定义闹钟铃声",
-    zhDetail: "用户手动添加的闹钟音频文件。",
-    enShort: "Custom alarm tones",
-    enDetail: "User-added alarm sound files.",
+  baidunetdisk: {
+    zhTag: "百度网盘",
+    enTag: "BaiduDisk",
+    tone: "app",
+    zhShort: "百度网盘离线下载目录",
+    zhDetail: "通过百度网盘客户端下载到本地手机的文件。",
+    enShort: "Baidu Netdisk downloads",
+    enDetail: "Files downloaded locally via Baidu Netdisk.",
   },
-  ringtones: {
-    zhShort: "自定义来电铃声",
-    zhDetail: "用户手动添加的来电铃声音频。",
-    enShort: "Custom ringtones",
-    enDetail: "User-added phone ringtone files.",
+  quark: {
+    zhTag: "夸克网盘",
+    enTag: "Quark",
+    tone: "app",
+    zhShort: "夸克浏览器与网盘下载",
+    zhDetail: "夸克浏览器及夸克网盘下载的文件与缓存。",
+    enShort: "Quark downloads",
+    enDetail: "Files and caches saved by Quark Browser / Cloud Drive.",
   },
-  notifications: {
-    zhShort: "自定义通知提示音",
-    zhDetail: "短信、应用消息自定义提示音。",
-    enShort: "Notification tones",
-    enDetail: "Custom notification alert sound files.",
+  ucdownloads: {
+    zhTag: "UC 下载",
+    enTag: "UC",
+    tone: "app",
+    zhShort: "UC 浏览器下载目录",
+    zhDetail: "UC 浏览器保存的离线网页、视频和下载文件。",
+    enShort: "UC Browser downloads",
+    enDetail: "Files downloaded via UC Browser.",
   },
-  audiobooks: {
-    zhShort: "有声书文件",
-    zhDetail: "离线有声读物存放目录。",
-    enShort: "Audiobooks",
-    enDetail: "Offline audiobook media folder.",
+  dingtalk: {
+    zhTag: "钉钉文件",
+    enTag: "DingTalk",
+    tone: "app",
+    zhShort: "钉钉下载与办公附件",
+    zhDetail: "钉钉聊天中接收或下载到本地的办公文档与媒体。",
+    enShort: "DingTalk files",
+    enDetail: "Work documents and attachments downloaded from DingTalk.",
   },
-  podcasts: {
-    zhShort: "播客离线节目",
-    zhDetail: "播客应用下载的离线音频节目。",
-    enShort: "Downloaded podcasts",
-    enDetail: "Offline podcast episodes.",
+  feishu: {
+    zhTag: "飞书文件",
+    enTag: "Feishu",
+    tone: "app",
+    zhShort: "飞书下载与云文档导出",
+    zhDetail: "飞书应用保存到本地的聊天附件与文档。",
+    enShort: "Feishu / Lark files",
+    enDetail: "Local attachments and exports saved from Feishu / Lark.",
+  },
+  netease: {
+    zhTag: "网易云",
+    enTag: "NetEase",
+    tone: "app",
+    zhShort: "网易云音乐缓存与下载",
+    zhDetail: "网易云音乐下载的无损曲目、歌词及试听缓存。",
+    enShort: "NetEase Cloud Music",
+    enDetail: "Downloaded tracks, lyrics, and caches from NetEase Cloud Music.",
+  },
+  qqmusic: {
+    zhTag: "QQ 音乐",
+    enTag: "QQMusic",
+    tone: "app",
+    zhShort: "QQ 音乐下载曲目与歌词",
+    zhDetail: "QQ 音乐客户端下载的音频文件与缓存。",
+    enShort: "QQ Music downloads",
+    enDetail: "Audio downloads and caches from QQ Music.",
+  },
+  kugou: {
+    zhTag: "酷狗音乐",
+    enTag: "KuGou",
+    tone: "app",
+    zhShort: "酷狗音乐下载与缓存",
+    zhDetail: "酷狗音乐下载的歌曲、MV 与歌词缓存。",
+    enShort: "KuGou Music",
+    enDetail: "Songs and caches from KuGou Music.",
+  },
+  amap: {
+    zhTag: "高德地图",
+    enTag: "AMap",
+    tone: "app",
+    zhShort: "高德地图离线包与语音",
+    zhDetail: "高德地图离线地图包、导航语音包与轨迹缓存。",
+    enShort: "AMap offline data",
+    enDetail: "Offline maps, voice packs, and caches for AMap.",
+  },
+  autonavi: {
+    zhTag: "高德地图",
+    enTag: "AMap",
+    tone: "app",
+    zhShort: "高德地图导航数据目录",
+    zhDetail: "高德地图离线地图、导航语音包与运行缓存。",
+    enShort: "AMap navigation data",
+    enDetail: "AMap offline navigation maps and voice assets.",
+  },
+  baidumap: {
+    zhTag: "百度地图",
+    enTag: "BaiduMap",
+    tone: "app",
+    zhShort: "百度地图离线包与缓存",
+    zhDetail: "百度地图离线城市包与瓦片缓存。",
+    enShort: "Baidu Map offline data",
+    enDetail: "Offline map packages and tile caches for Baidu Map.",
+  },
+  whatsapp: {
+    zhTag: "WhatsApp",
+    enTag: "WhatsApp",
+    tone: "app",
+    zhShort: "WhatsApp 聊天媒体与备份",
+    zhDetail: "WhatsApp 聊天收发的图片、语音、视频和本地加密备份库。",
+    enShort: "WhatsApp media & backups",
+    enDetail: "WhatsApp chat media and local encrypted backup databases.",
+  },
+  telegram: {
+    zhTag: "Telegram",
+    enTag: "Telegram",
+    tone: "app",
+    zhShort: "Telegram 下载与媒体缓存",
+    zhDetail: "Telegram 聊天保存的图片、视频、文档与媒体缓存。",
+    enShort: "Telegram media & files",
+    enDetail: "Saved media, documents, and caches from Telegram.",
+  },
+  obsidian: {
+    zhTag: "笔记库",
+    enTag: "Obsidian",
+    tone: "media",
+    zhShort: "Obsidian 本地 Markdown 笔记库",
+    zhDetail: "Obsidian 知识库与 Markdown 笔记文件（建议备份）。",
+    enShort: "Obsidian vaults",
+    enDetail: "Local Obsidian Markdown knowledge vaults.",
+  },
+  ankidroid: {
+    zhTag: "记忆卡片",
+    enTag: "AnkiDroid",
+    tone: "media",
+    zhShort: "AnkiDroid 牌组与媒体库",
+    zhDetail: "AnkiDroid 离线闪卡数据库、排期进度与音频图片资源。",
+    enShort: "AnkiDroid decks & media",
+    enDetail: "AnkiDroid flashcard collection, scheduling data, and media.",
+  },
+  rime: {
+    zhTag: "输入法",
+    enTag: "Rime",
+    tone: "app",
+    zhShort: "同文 / Rime 输入法词库与方案",
+    zhDetail: "Rime 输入法用户词典、方案配置与同步记录。",
+    enShort: "Rime IME schemas & dicts",
+    enDetail: "Rime input method dictionaries, schemas, and user sync data.",
+  },
+
+  // --- Hidden caches & diagnostic logs ---
+  ".xldownload": {
+    zhTag: "迅雷缓存",
+    enTag: "XL Cache",
+    tone: "cache",
+    zhShort: "迅雷下载引擎隐藏缓存",
+    zhDetail: "迅雷下载 SDK 或系统下载加速模块生成的隐藏缓存与任务索引目录（通常无需备份）。",
+    enShort: "Xunlei download engine cache",
+    enDetail: "Hidden download acceleration cache created by Xunlei SDK (normally safe to skip).",
+  },
+  ".thumbnails": {
+    zhTag: "缩略图",
+    enTag: "Thumbnails",
+    tone: "cache",
+    zhShort: "图库缩略图缓存（无需备份）",
+    zhDetail: "系统相册自动生成的预览缩略图，可随时重建，无需备份。",
+    enShort: "Gallery thumbnail cache",
+    enDetail: "Auto-generated image/video thumbnails; recreated automatically by Android.",
+  },
+  ".trash": {
+    zhTag: "回收站",
+    enTag: "Trash",
+    tone: "cache",
+    zhShort: "系统或文件管理器回收站",
+    zhDetail: "近期删除但尚未彻底清空的临时回收文件。",
+    enShort: "Trash bin",
+    enDetail: "Recently deleted files awaiting permanent purge.",
   },
   ramdump: {
+    zhTag: "崩溃日志",
+    enTag: "Crash Logs",
+    tone: "cache",
     zhShort: "系统崩溃日志（无需备份）",
-    zhDetail: "芯片或系统异常时转储的调试日志，通常可直接忽略。",
+    zhDetail: "芯片或系统异常时转储的内核/调制解调器调试日志，通常可直接忽略。",
     enShort: "Crash logs (skip backup)",
     enDetail: "Diagnostic crash dump logs; normally safe to skip.",
   },
   bugreports: {
+    zhTag: "诊断报告",
+    enTag: "Bugreports",
+    tone: "cache",
     zhShort: "系统诊断报告（无需备份）",
-    zhDetail: "开发者生成的系统排障压缩包。",
+    zhDetail: "开发者选项生成的系统排障日志压缩包。",
     enShort: "Diagnostic bugreports",
     enDetail: "Developer diagnostic zip archives.",
+  },
+  mtklog: {
+    zhTag: "调试日志",
+    enTag: "Logs",
+    tone: "cache",
+    zhShort: "联发科平台调试日志（无需备份）",
+    zhDetail: "MediaTek 芯片调试日志目录，占用空间较大且不含个人数据。",
+    enShort: "MediaTek debug logs",
+    enDetail: "Diagnostic logs generated on MediaTek devices; safe to skip.",
+  },
+  diag_logs: {
+    zhTag: "调试日志",
+    enTag: "Logs",
+    tone: "cache",
+    zhShort: "高通基带诊断日志（无需备份）",
+    zhDetail: "Qualcomm 调制解调器与底层诊断日志，不含用户数据。",
+    enShort: "Qualcomm diagnostic logs",
+    enDetail: "Low-level Qualcomm diagnostic logs; no personal user data.",
+  },
+};
+
+/**
+ * Curated reverse-DNS Android package name dictionary used both at storage root
+ * (e.g. `/storage/emulated/0/com.xiaomi.bluetooth`) and inside `Android/data/<pkg>` / `Android/obb/<pkg>`.
+ */
+const KNOWN_APP_PACKAGES: Record<string, { zhName: string; enName: string; zhNote: string; enNote: string }> = {
+  "com.tencent.mm": {
+    zhName: "微信",
+    enName: "WeChat",
+    zhNote: "微信聊天图片、文件缓存与小程序数据",
+    enNote: "WeChat chat media, downloads, and mini-program caches",
+  },
+  "com.tencent.mobileqq": {
+    zhName: "QQ",
+    enName: "QQ",
+    zhNote: "QQ 聊天图片、接收文件与运行缓存",
+    enNote: "QQ chat attachments, received files, and caches",
+  },
+  "com.tencent.tim": {
+    zhName: "TIM",
+    enName: "TIM",
+    zhNote: "TIM 办公聊天附件与缓存",
+    enNote: "TIM work chat files and caches",
+  },
+  "com.eg.android.alipaygphone": {
+    zhName: "支付宝",
+    enName: "Alipay",
+    zhNote: "支付宝小程序缓存、资源包与日志",
+    enNote: "Alipay mini-program assets, caches, and logs",
+  },
+  "com.taobao.taobao": {
+    zhName: "淘宝",
+    enName: "Taobao",
+    zhNote: "淘宝图片缓存、直播资源与日志",
+    enNote: "Taobao image caches and resource bundles",
+  },
+  "com.ss.android.ugc.aweme": {
+    zhName: "抖音",
+    enName: "Douyin",
+    zhNote: "抖音短视频缓存、草稿素材与滤镜包",
+    enNote: "Douyin video caches, drafts, and effect packs",
+  },
+  "com.smile.gifmaker": {
+    zhName: "快手",
+    enName: "Kuaishou",
+    zhNote: "快手视频缓存、特效素材与编辑工程",
+    enNote: "Kuaishou media caches, effect resources, and editing drafts",
+  },
+  "com.xingin.xhs": {
+    zhName: "小红书",
+    enName: "Xiaohongshu",
+    zhNote: "小红书笔记图片缓存、滤镜资源与草稿",
+    enNote: "Xiaohongshu note caches, filter packs, and drafts",
+  },
+  "tv.danmaku.bili": {
+    zhName: "哔哩哔哩",
+    enName: "Bilibili",
+    zhNote: "B 站离线缓存视频、弹幕与封面缓存",
+    enNote: "Bilibili offline downloaded videos and media caches",
+  },
+  "com.zhihu.android": {
+    zhName: "知乎",
+    enName: "Zhihu",
+    zhNote: "知乎离线内容与图片缓存",
+    enNote: "Zhihu offline content and image caches",
+  },
+  "com.sina.weibo": {
+    zhName: "微博",
+    enName: "Weibo",
+    zhNote: "微博图片视频缓存与日志",
+    enNote: "Weibo media caches and logs",
+  },
+  "com.baidu.netdisk": {
+    zhName: "百度网盘",
+    enName: "Baidu Netdisk",
+    zhNote: "百度网盘传输临时文件与缓存",
+    enNote: "Baidu Netdisk transfer caches and offline data",
+  },
+  "com.quark.browser": {
+    zhName: "夸克",
+    enName: "Quark",
+    zhNote: "夸克浏览器与网盘缓存资源",
+    enNote: "Quark browser and cloud drive cache assets",
+  },
+  "com.ss.android.lark": {
+    zhName: "飞书",
+    enName: "Feishu / Lark",
+    zhNote: "飞书文档缓存与聊天媒体资源",
+    enNote: "Feishu / Lark document caches and chat attachments",
+  },
+  "com.alibaba.android.rimet": {
+    zhName: "钉钉",
+    enName: "DingTalk",
+    zhNote: "钉钉工作文件与聊天媒体缓存",
+    enNote: "DingTalk work attachments and chat caches",
+  },
+  "com.netease.cloudmusic": {
+    zhName: "网易云音乐",
+    enName: "NetEase Music",
+    zhNote: "网易云音乐歌曲缓存、歌词与播客",
+    enNote: "NetEase Cloud Music audio caches and lyrics",
+  },
+  "com.tencent.qqmusic": {
+    zhName: "QQ 音乐",
+    enName: "QQ Music",
+    zhNote: "QQ 音乐音频缓存与歌词文件",
+    enNote: "QQ Music song caches and lyrics",
+  },
+  "com.autonavi.minimap": {
+    zhName: "高德地图",
+    enName: "AMap",
+    zhNote: "高德地图离线地图与语音导航包",
+    enNote: "AMap offline maps and navigation voice packs",
+  },
+  "com.xiaomi.bluetooth": {
+    zhName: "小米蓝牙",
+    enName: "Xiaomi BT",
+    zhNote: "小米蓝牙配件弹窗资源、配置与连接日志",
+    enNote: "Xiaomi Bluetooth accessory popup assets, configs, and logs",
+  },
+  "com.milink.service": {
+    zhName: "小米互联",
+    enName: "MiLink",
+    zhNote: "小米妙享 / 投屏 / 跨屏协同服务的运行配置与缓存",
+    enNote: "Xiaomi MiLink casting and cross-device collaboration service cache",
+  },
+  "com.android.soundrecorder": {
+    zhName: "系统录音机",
+    enName: "Recorder",
+    zhNote: "系统录音机保存的录音文件与转写缓存",
+    enNote: "System voice recorder audio files and transcript cache",
+  },
+  "org.telegram.messenger": {
+    zhName: "Telegram",
+    enName: "Telegram",
+    zhNote: "Telegram 聊天媒体与下载缓存",
+    enNote: "Telegram chat media and download cache",
+  },
+  "com.whatsapp": {
+    zhName: "WhatsApp",
+    enName: "WhatsApp",
+    zhNote: "WhatsApp 聊天媒体与本地备份",
+    enNote: "WhatsApp chat media and local backups",
   },
 };
 
 function pickLocale(tip: BilingualTip, locale: Locale): DirectoryTip {
   return locale === "zh-CN"
     ? {
+        tag: tip.zhTag,
+        tone: tip.tone,
         short: tip.zhShort,
         detail: tip.zhDetail,
         isVirtualKernel: tip.isVirtualKernel,
       }
     : {
+        tag: tip.enTag,
+        tone: tip.tone,
         short: tip.enShort,
         detail: tip.enDetail,
         isVirtualKernel: tip.isVirtualKernel,
       };
 }
 
+function lookupPackageTip(pkgName: string, location: "root" | "sandbox", locale: Locale): DirectoryTip | null {
+  const pkgLower = pkgName.toLowerCase();
+  const known = KNOWN_APP_PACKAGES[pkgLower];
+  if (known) {
+    return locale === "zh-CN"
+      ? {
+          tag: known.zhName,
+          tone: "app",
+          short: known.zhNote,
+          detail:
+            location === "sandbox"
+              ? `${known.zhName} (${pkgName}) 的应用外部数据目录：${known.zhNote}。`
+              : `${known.zhName} (${pkgName}) 在存储根目录创建的目录：${known.zhNote}。`,
+        }
+      : {
+          tag: known.enName,
+          tone: "app",
+          short: known.enNote,
+          detail:
+            location === "sandbox"
+              ? `External app data for ${known.enName} (${pkgName}): ${known.enNote}.`
+              : `Storage-root folder created by ${known.enName} (${pkgName}): ${known.enNote}.`,
+        };
+  }
+  if (/^(com|org|net|cn|io|tv|me|app)\.[a-z0-9_]+\.[a-z0-9_.]+$/.test(pkgLower)) {
+    return locale === "zh-CN"
+      ? {
+          tag: location === "sandbox" ? "应用数据" : "应用配置",
+          tone: "app",
+          short: location === "sandbox" ? "第三方应用外部数据" : "应用配置 / 缓存目录",
+          detail:
+            location === "sandbox"
+              ? `应用包名 ${pkgName} 的外部沙盒数据与缓存目录。`
+              : `由包名 ${pkgName} 在存储根目录创建的独立配置或缓存目录。`,
+        }
+      : {
+          tag: location === "sandbox" ? "App Data" : "App Config",
+          tone: "app",
+          short: location === "sandbox" ? "App external data" : "App config / cache folder",
+          detail:
+            location === "sandbox"
+              ? `External sandbox data and cache directory for package ${pkgName}.`
+              : `Folder created at storage root by package ${pkgName} for app config or cache.`,
+        };
+  }
+  return null;
+}
+
 /**
- * Returns a curated purpose tip for well-known Android root (`/`) and user-storage directories.
+ * Returns a curated purpose tip and short semantic badge for well-known Android root (`/`)
+ * partitions, user-storage directories, and `Android/data` / `Android/obb` app package folders.
  */
 export function getAndroidDirectoryTip(
   remotePath: string,
@@ -422,10 +1141,14 @@ export function getAndroidDirectoryTip(
   if (normalized === "/init" || /^\/init\.[^/]+\.rc$/.test(normalized)) {
     return locale === "zh-CN"
       ? {
+          tag: "启动引导",
+          tone: "system",
           short: "系统启动引导配置",
           detail: "Android 开机初始化脚本或引导程序，由系统 SELinux 保护，不含用户数据。",
         }
       : {
+          tag: "Boot Init",
+          tone: "system",
           short: "Android boot init script",
           detail: "Android early boot init script or binary protected by SELinux; contains no user data.",
         };
@@ -441,27 +1164,35 @@ export function getAndroidDirectoryTip(
       return pickLocale(exactUser, locale);
     }
 
-    // Recognize top-level reverse-DNS app folders (e.g., `com.xiaomi.bluetooth`, `com.milink.service`).
-    if (!relLower.includes("/") && /^(com|org|net|cn|io)\.[a-z0-9_]+\.[a-z0-9_.]+$/.test(relLower)) {
-      return locale === "zh-CN"
-        ? {
-            short: "应用配置 / 缓存目录",
-            detail: `由包名 ${entryName} 在存储根目录创建的独立配置或缓存目录。`,
-          }
-        : {
-            short: "App config / cache folder",
-            detail: `Folder created at storage root by package ${entryName} for app config or cache.`,
-          };
+    // Recognize app package directories inside `Android/data/<pkg>`, `Android/obb/<pkg>`, `Android/media/<pkg>`.
+    const sandboxPkgMatch = /^android\/(?:data|obb|media)\/([^/]+)$/.exec(relLower);
+    if (sandboxPkgMatch?.[1]) {
+      const pkgTip = lookupPackageTip(entryName, "sandbox", locale);
+      if (pkgTip) {
+        return pkgTip;
+      }
+    }
+
+    // Recognize top-level reverse-DNS app folders (e.g. `com.xiaomi.bluetooth`, `com.milink.service`).
+    if (!relLower.includes("/")) {
+      const rootPkgTip = lookupPackageTip(entryName, "root", locale);
+      if (rootPkgTip) {
+        return rootPkgTip;
+      }
     }
 
     // Recognize hidden dot-prefixed download/cache directories at storage root.
     if (!relLower.includes("/") && entryName.startsWith(".")) {
       return locale === "zh-CN"
         ? {
+            tag: "隐藏缓存",
+            tone: "cache",
             short: "应用隐藏缓存目录",
             detail: "以点号开头的隐藏目录，通常存放应用索引、缩略图或下载临时缓存。",
           }
         : {
+            tag: "Hidden Cache",
+            tone: "cache",
             short: "Hidden app cache",
             detail: "Dot-prefixed hidden directory usually storing thumbnails, indexes, or download caches.",
           };
@@ -474,12 +1205,78 @@ export function getAndroidDirectoryTip(
     const uid = dualUserMatch[1];
     return locale === "zh-CN"
       ? {
+          tag: `双开(${uid})`,
+          tone: "app",
           short: `双开 / 多用户存储 (${uid})`,
           detail: `Android 多用户或应用双开空间（用户 ID ${uid}），默认随“备份全部存储”一并包含。`,
         }
       : {
+          tag: `Profile ${uid}`,
+          tone: "app",
           short: `Dual-app / profile (${uid})`,
           detail: `Secondary Android user or dual-app storage profile (UID ${uid}), included in All Storage backups.`,
+        };
+  }
+
+  return null;
+}
+
+/**
+ * Returns a concise semantic badge (`tag`, `tone`, and tooltip `detail`) for a transfer queue row.
+ */
+export function getQueueItemBadge(
+  itemId: string,
+  label: string,
+  locale: Locale,
+): { tag: string; tone: DirectoryTagTone; detail: string } | null {
+  if (itemId.endsWith("#files")) {
+    return locale === "zh-CN"
+      ? {
+          tag: "根文件",
+          tone: "neutral",
+          detail: "直接位于存储根目录下的零散文件。",
+        }
+      : {
+          tag: "Root Files",
+          tone: "neutral",
+          detail: "Loose files stored directly at the storage root.",
+        };
+  }
+
+  const tip = getAndroidDirectoryTip(itemId, label.split("/").pop() ?? label, locale);
+  if (tip) {
+    return {
+      tag: tip.tag,
+      tone: tip.tone,
+      detail: tip.detail,
+    };
+  }
+
+  if (itemId.startsWith("/storage/")) {
+    return locale === "zh-CN"
+      ? {
+          tag: "用户目录",
+          tone: "neutral",
+          detail: "手机内置存储中的用户或第三方应用目录。",
+        }
+      : {
+          tag: "Folder",
+          tone: "neutral",
+          detail: "User or third-party app directory in internal storage.",
+        };
+  }
+
+  if (itemId.startsWith("/")) {
+    return locale === "zh-CN"
+      ? {
+          tag: "系统分区",
+          tone: "system",
+          detail: "Android 根目录下的系统或硬件只读分区。",
+        }
+      : {
+          tag: "System",
+          tone: "system",
+          detail: "System or vendor partition under Android root (/).",
         };
   }
 

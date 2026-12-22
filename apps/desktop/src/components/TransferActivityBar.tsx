@@ -17,9 +17,10 @@ import {
 } from "lucide-react";
 
 import type { TranslationKeys } from "../i18n/translations";
+import { getQueueItemBadge, type DirectoryTagTone } from "../lib/androidDirGuide";
 import { formatBytes } from "../lib/format";
 import { isExpectedSystemSkip } from "../lib/skipClassification";
-import type { CoreEvent } from "../types/droidark";
+import type { CoreEvent, Locale } from "../types/droidark";
 
 export type ActiveTaskKind = "backup" | "download" | "upload";
 export type ActiveTaskStatus = "running" | "succeeded" | "warnings" | "cancelled" | "failed";
@@ -160,10 +161,41 @@ export interface ActivitySession {
 interface TransferActivityBarProps {
   session: ActivitySession;
   telemetry: LiveTelemetry;
+  locale: Locale;
   onCancel: () => void;
   onDismiss: () => void;
   onOpenReport: (runId: string) => void;
   t: TranslationKeys;
+}
+
+function tagBadgeClasses(tone: DirectoryTagTone): { className: string; style?: React.CSSProperties } {
+  switch (tone) {
+    case "media":
+      return {
+        className: "bg-sky-500/12 text-sky-600 dark:text-sky-400",
+      };
+    case "app":
+      return {
+        className: "bg-indigo-500/12 text-indigo-600 dark:text-indigo-400",
+      };
+    case "system":
+      return {
+        className: "bg-violet-500/12 text-violet-600 dark:text-violet-400",
+      };
+    case "cache":
+      return {
+        className: "bg-zinc-500/12 text-zinc-500 dark:text-zinc-400",
+      };
+    case "neutral":
+    default:
+      return {
+        className: "",
+        style: {
+          backgroundColor: "var(--bg-subtle)",
+          color: "var(--text-muted)",
+        },
+      };
+  }
 }
 
 interface StepDef {
@@ -199,6 +231,7 @@ function readSavedDrawerHeight(): number {
 export function TransferActivityBar({
   session,
   telemetry,
+  locale,
   onCancel,
   onDismiss,
   onOpenReport,
@@ -867,16 +900,11 @@ export function TransferActivityBar({
                 <ul className="divide-y divide-[var(--border-hairline)]">
                   {queue.map((item) => {
                     const isActive = item.item_id === activeQueueId;
-                    const groupTag =
+                    const badge =
                       session.kind === "backup"
-                        ? item.item_id.startsWith("/storage/")
-                          ? item.label === "Android" || item.label.endsWith("/Android")
-                            ? t.actGroupAppData
-                            : t.actGroupUser
-                          : item.item_id.startsWith("/")
-                            ? t.actGroupSystem
-                            : null
+                        ? getQueueItemBadge(item.item_id, item.label, locale)
                         : null;
+                    const badgeStyle = badge ? tagBadgeClasses(badge.tone) : null;
                     const itemPct =
                       item.status === "completed" ||
                       item.status === "completed_with_skips" ||
@@ -896,13 +924,24 @@ export function TransferActivityBar({
                         ? t.actQueueTransferring
                         : item.status === "scanning"
                           ? t.actQueueScanning
-                          : item.status === "completed"
-                            ? t.actQueueDone
-                            : item.status === "completed_with_skips"
-                              ? `${t.actQueueWithSkips} (${item.error_skips})`
-                              : item.status === "skipped_unchanged"
-                                ? t.actQueueSkippedUnchanged
-                                : t.actQueuePending;
+                          : item.status === "queued"
+                            ? t.actQueueReady
+                            : item.status === "completed"
+                              ? t.actQueueDone
+                              : item.status === "completed_with_skips"
+                                ? `${t.actQueueWithSkips} (${item.error_skips})`
+                                : item.status === "skipped_unchanged"
+                                  ? t.actQueueSkippedUnchanged
+                                  : t.actQueuePending;
+
+                    const isKnownEmpty =
+                      (item.status === "completed" ||
+                        item.status === "queued" ||
+                        item.status === "completed_with_skips") &&
+                      item.total_files === 0 &&
+                      item.skipped_unchanged_files === 0;
+                    const isUnchangedOnly =
+                      item.total_files === 0 && item.skipped_unchanged_files > 0;
 
                     return (
                       <li
@@ -930,15 +969,13 @@ export function TransferActivityBar({
                             style={{ color: "var(--text-muted)" }}
                           />
                           <span className="shrink-0 font-medium">{item.label}</span>
-                          {groupTag && (
+                          {badge && badgeStyle && (
                             <span
-                              className="shrink-0 rounded px-1.5 py-0.5 text-xs"
-                              style={{
-                                backgroundColor: "var(--bg-subtle)",
-                                color: "var(--text-muted)",
-                              }}
+                              className={`shrink-0 rounded px-1.5 py-0.5 text-xs ${badgeStyle.className}`}
+                              style={badgeStyle.style}
+                              title={badge.detail}
                             >
-                              {groupTag}
+                              {badge.tag}
                             </span>
                           )}
                           {item.current_file && item.status === "transferring" && (
@@ -956,16 +993,33 @@ export function TransferActivityBar({
                         </div>
 
                         <div className="flex shrink-0 items-center gap-3.5 tabular-nums">
-                          {item.total_bytes > 0 && (
-                            <span style={{ color: "var(--text-secondary)" }}>
-                              {formatBytes(item.completed_bytes)} / {formatBytes(item.total_bytes)}
+                          {item.total_files > 0 ? (
+                            <>
+                              <span style={{ color: "var(--text-secondary)" }}>
+                                {item.status === "queued"
+                                  ? formatBytes(item.total_bytes)
+                                  : `${formatBytes(item.completed_bytes)} / ${formatBytes(item.total_bytes)}`}
+                              </span>
+                              <span style={{ color: "var(--text-muted)" }}>
+                                {item.status === "queued"
+                                  ? `${item.total_files} ${t.actFilesUnit}`
+                                  : `${item.completed_files}/${item.total_files}`}
+                              </span>
+                            </>
+                          ) : isUnchangedOnly ? (
+                            <>
+                              <span style={{ color: "var(--text-secondary)" }}>
+                                {formatBytes(item.skipped_unchanged_bytes)}
+                              </span>
+                              <span style={{ color: "var(--text-muted)" }}>
+                                {item.skipped_unchanged_files} {t.actFilesUnit}
+                              </span>
+                            </>
+                          ) : isKnownEmpty ? (
+                            <span className="text-xs" style={{ color: "var(--text-muted)" }}>
+                              {t.actEmptyDir}
                             </span>
-                          )}
-                          {item.total_files > 0 && (
-                            <span style={{ color: "var(--text-muted)" }}>
-                              {item.completed_files}/{item.total_files}
-                            </span>
-                          )}
+                          ) : null}
                           {item.status === "transferring" && itemPct !== null && (
                             <div className="flex items-center gap-2">
                               <div

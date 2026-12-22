@@ -518,6 +518,23 @@ where
                 .fetch_add(unit_unchanged_bytes, Ordering::Relaxed);
             progress.emit_global(run_id, unit.id.clone(), emit);
 
+            // Transition out of `scanning` immediately so buffered units waiting in the channel
+            // stop spinning and display their discovered size/file counts as `queued`.
+            emit(CoreEvent::QueueItemUpdated {
+                run_id: Some(run_id.clone()),
+                item_id: unit.id.clone(),
+                label: unit.label.clone(),
+                status: "queued".to_string(),
+                completed_files: 0,
+                total_files: unit_transfer_files,
+                completed_bytes: 0,
+                total_bytes: unit_transfer_bytes,
+                skipped_unchanged_files: unit_unchanged_files,
+                skipped_unchanged_bytes: unit_unchanged_bytes,
+                error_skips: unit_scan_unexpected_skips,
+                current_file: None,
+            });
+
             let scanned = ScannedUnit {
                 id: unit.id.clone(),
                 label: unit.label.clone(),
@@ -1058,18 +1075,30 @@ where
                     detail: "custom backup scope requires at least one remote path".to_string(),
                 });
             }
+            let mut regular_units = Vec::new();
+            let mut deferred_android_units = Vec::new();
             for p in paths {
                 let label = if p.is_root() {
                     "/".to_string()
                 } else {
                     p.file_name().to_string()
                 };
-                units.push(WorkUnit {
+                let work = WorkUnit {
                     id: p.to_string(),
-                    label,
+                    label: label.clone(),
                     kind: WorkUnitKind::Subtree(p.clone()),
-                });
+                };
+                // Defer top-level `Android` (`Android/data` holds tens of thousands of small
+                // files) when the user selects multiple folders so photos and documents finish
+                // quickly first.
+                if paths.len() > 1 && label.eq_ignore_ascii_case("Android") {
+                    deferred_android_units.push(work);
+                } else {
+                    regular_units.push(work);
+                }
             }
+            units.extend(regular_units);
+            units.extend(deferred_android_units);
         }
         ScanScope::AllUserStorage => {
             expand_user_roots_into_units(

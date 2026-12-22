@@ -1987,6 +1987,7 @@ export function WorkbenchView({
         <TransferActivityBar
           session={activity}
           telemetry={telemetry}
+          locale={locale}
           onCancel={() => {
             void api.cancelActiveOperation();
           }}
