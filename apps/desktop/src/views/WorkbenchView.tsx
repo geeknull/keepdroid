@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   Archive,
@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 
 import { ActionDialog, type ActionDialogConfig } from "../components/ActionDialog";
+import { ColumnResizeHandle } from "../components/ColumnResizeHandle";
 import { DirectoryBadgeTip } from "../components/DirectoryBadgeTip";
 import {
   TransferActivityBar,
@@ -38,10 +39,12 @@ import { getAndroidDirectoryTip, isVirtualKernelPath } from "../lib/androidDirGu
 import { api, errorMessage } from "../lib/api";
 import { formatBytes, formatUnixSecs } from "../lib/format";
 import { isUserStorageContentPath } from "../lib/skipClassification";
+import { useResizableColumns } from "../lib/useResizableColumns";
 import type {
   BackupMode,
   BackupRequest,
   DeviceInfo,
+  DevicePackageHint,
   FilePreview,
   IncrementalCompareMode,
   LocalDirEntry,
@@ -58,6 +61,7 @@ import type {
 
 interface WorkbenchViewProps {
   selectedDevice: DeviceInfo | null;
+  devicePackages?: ReadonlyMap<string, DevicePackageHint>;
   locale: Locale;
   defaultIncremental: IncrementalCompareMode;
   defaultVerify: VerifyLevel;
@@ -66,6 +70,22 @@ interface WorkbenchViewProps {
   onBackupFinished: (record: RunRecord) => void;
   onOpenHistoryRun: (runId: string) => void;
   t: TranslationKeys;
+}
+
+const SPLIT_PANE_STORAGE_KEY = "droidark.splitPanePercent";
+
+function readSavedSplitPercent(): number {
+  try {
+    const raw = window.localStorage.getItem(SPLIT_PANE_STORAGE_KEY);
+    if (!raw) return 50;
+    const parsed = Number.parseFloat(raw);
+    if (Number.isFinite(parsed) && parsed >= 28 && parsed <= 72) {
+      return parsed;
+    }
+  } catch {
+    // Ignore storage failures.
+  }
+  return 50;
 }
 
 type BackupModeChoice = "snapshot" | "append" | "mirror";
@@ -87,6 +107,7 @@ function joinPosix(dir: string, name: string): string {
 
 export function WorkbenchView({
   selectedDevice,
+  devicePackages,
   locale,
   defaultIncremental,
   defaultVerify,
@@ -96,6 +117,61 @@ export function WorkbenchView({
   onOpenHistoryRun,
   t,
 }: WorkbenchViewProps) {
+  const splitContainerRef = useRef<HTMLDivElement | null>(null);
+  const splitDragRef = useRef<{ startX: number; startPct: number; latestPct: number } | null>(null);
+  const [leftPanePercent, setLeftPanePercent] = useState<number>(readSavedSplitPercent);
+  const [splitting, setSplitting] = useState(false);
+
+  const phoneCols = useResizableColumns("droidark.cols.phone", {
+    sizeWidth: 88,
+    modifiedWidth: 150,
+  });
+  const localCols = useResizableColumns("droidark.cols.local", {
+    sizeWidth: 96,
+    modifiedWidth: 158,
+  });
+
+  const handleSplitPointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      splitDragRef.current = {
+        startX: e.clientX,
+        startPct: leftPanePercent,
+        latestPct: leftPanePercent,
+      };
+      setSplitting(true);
+      e.currentTarget.setPointerCapture(e.pointerId);
+    },
+    [leftPanePercent],
+  );
+
+  const handleSplitPointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = splitDragRef.current;
+    const container = splitContainerRef.current;
+    if (!drag || !container) return;
+    const rect = container.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const deltaPct = ((e.clientX - drag.startX) / rect.width) * 100;
+    const nextPct = Math.round(Math.max(28, Math.min(72, drag.startPct + deltaPct)) * 10) / 10;
+    drag.latestPct = nextPct;
+    setLeftPanePercent(nextPct);
+  }, []);
+
+  const finishSplitDrag = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = splitDragRef.current;
+    if (!drag) return;
+    splitDragRef.current = null;
+    setSplitting(false);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    try {
+      window.localStorage.setItem(SPLIT_PANE_STORAGE_KEY, String(drag.latestPct));
+    } catch {
+      // Ignore storage failures.
+    }
+  }, []);
   const [phonePath, setPhonePath] = useState("/storage/emulated/0");
   const [phoneRoots, setPhoneRoots] = useState<QuickStorageRoot[]>([]);
   const [phoneEntries, setPhoneEntries] = useState<RemoteDirEntry[]>([]);
@@ -768,16 +844,26 @@ export function WorkbenchView({
 
   const targetDisplayPath = localPath || "/";
 
+  const primaryUserRoot =
+    phoneRoots.find((r) => r.kind === "primary_emulated")?.path ?? "/storage/emulated/0";
+  const phoneQuickShortcuts = [
+    { label: t.phoneQuickPhotos, path: `${primaryUserRoot}/DCIM` },
+    { label: t.phoneQuickPictures, path: `${primaryUserRoot}/Pictures` },
+    { label: t.phoneQuickDownloads, path: `${primaryUserRoot}/Download` },
+    { label: t.phoneQuickDocs, path: `${primaryUserRoot}/Documents` },
+    { label: t.phoneQuickAppData, path: `${primaryUserRoot}/Android/data` },
+  ];
+
   return (
     <div className="relative flex h-full flex-col overflow-hidden">
       {/* Dual-Pane Full-Bleed Split View: Left Android Phone | Right Mac Computer */}
-      <div className="flex min-h-0 flex-1 overflow-hidden">
+      <div ref={splitContainerRef} className="flex min-h-0 flex-1 overflow-hidden">
         {/* LEFT PANE: ANDROID PHONE */}
         <section
-          className="flex min-w-0 flex-1 flex-col border-r"
+          className="flex min-w-0 shrink-0 flex-col"
           style={{
+            width: `${leftPanePercent}%`,
             backgroundColor: "var(--bg-surface)",
-            borderColor: "var(--border-hairline)",
           }}
         >
           {/* Phone Pane Header */}
@@ -788,12 +874,12 @@ export function WorkbenchView({
               borderColor: "var(--border-hairline)",
             }}
           >
-            <div className="flex min-w-0 items-center gap-2">
+            <div className="flex min-w-0 items-center gap-2 overflow-x-auto [&::-webkit-scrollbar]:hidden">
               <Smartphone className="h-4 w-4 shrink-0" style={{ color: "var(--text-secondary)" }} />
-              <span className="text-sm font-semibold">{t.panePhone}</span>
+              <span className="shrink-0 text-sm font-semibold">{t.panePhone}</span>
 
               <div
-                className="flex items-center rounded-md p-0.5 text-[13px]"
+                className="flex shrink-0 items-center rounded-md p-0.5 text-[13px]"
                 style={{ backgroundColor: "var(--bg-subtle)" }}
               >
                 {(phoneRoots.length > 0
@@ -806,14 +892,14 @@ export function WorkbenchView({
                       },
                     ]
                 ).map((root) => {
-                  const active = phonePath.startsWith(root.path);
+                  const active = phonePath === root.path;
                   return (
                     <button
                       key={root.path}
                       type="button"
                       disabled={!onlineSerial}
                       onClick={() => loadPhoneDir(root.path)}
-                      className={`rounded px-2.5 py-0.5 font-medium ${
+                      className={`whitespace-nowrap rounded px-2 py-0.5 font-medium ${
                         active
                           ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
                           : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
@@ -827,7 +913,7 @@ export function WorkbenchView({
                   type="button"
                   disabled={!onlineSerial}
                   onClick={() => loadPhoneDir("/")}
-                  className={`rounded px-2.5 py-0.5 font-medium ${
+                  className={`whitespace-nowrap rounded px-2 py-0.5 font-medium ${
                     !phonePath.startsWith("/storage")
                       ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
                       : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
@@ -837,9 +923,34 @@ export function WorkbenchView({
                 </button>
               </div>
 
+              <div className="h-3.5 w-px shrink-0" style={{ backgroundColor: "var(--border-hairline)" }} />
+
+              <div className="flex shrink-0 items-center gap-0.5 whitespace-nowrap text-[13px]">
+                {phoneQuickShortcuts.map((shortcut) => {
+                  const active =
+                    phonePath === shortcut.path || phonePath.startsWith(`${shortcut.path}/`);
+                  return (
+                    <button
+                      key={shortcut.path}
+                      type="button"
+                      disabled={!onlineSerial}
+                      onClick={() => loadPhoneDir(shortcut.path)}
+                      className={`rounded px-2 py-0.5 disabled:opacity-40 ${
+                        active
+                          ? "bg-[var(--bg-subtle)] font-medium text-[var(--text-primary)]"
+                          : "text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                      }`}
+                      title={shortcut.path}
+                    >
+                      {shortcut.label}
+                    </button>
+                  );
+                })}
+              </div>
+
               {onlineSerial && !phoneWritable && (
                 <span
-                  className="truncate rounded px-2 py-0.5 text-xs"
+                  className="shrink-0 truncate rounded px-2 py-0.5 text-xs"
                   style={{
                     backgroundColor: "var(--bg-subtle)",
                     color: "var(--text-muted)",
@@ -855,12 +966,11 @@ export function WorkbenchView({
                 type="button"
                 disabled={!onlineSerial || scanning}
                 onClick={handleScanSizes}
-                className="flex items-center gap-1.5 rounded px-2.5 py-1 text-[13px] hover:bg-[var(--bg-hover)] disabled:opacity-40"
-                style={{ color: "var(--text-secondary)" }}
-                title={t.phoneScanSizes}
+                className="rounded p-1.5 hover:bg-[var(--bg-hover)] disabled:opacity-40"
+                style={{ color: scanning ? "var(--accent-text)" : "var(--text-secondary)" }}
+                title={scanning ? t.phoneScanning : t.phoneScanSizes}
               >
                 <HardDrive className={`h-4 w-4 ${scanning ? "animate-pulse" : ""}`} />
-                <span>{scanning ? t.phoneScanning : t.phoneScanSizes}</span>
               </button>
               <button
                 type="button"
@@ -1094,7 +1204,7 @@ export function WorkbenchView({
                 {t.phoneEmptyDir}
               </div>
             ) : (
-              <table className="w-full border-collapse text-left text-sm">
+              <table className="w-full table-fixed border-collapse text-left text-sm">
                 <thead
                   className="sticky top-0 z-10 border-b text-[13px]"
                   style={{
@@ -1122,20 +1232,55 @@ export function WorkbenchView({
                       />
                     </th>
                     <th className="px-2 py-2 font-medium">{t.colName}</th>
-                    <th className="w-20 whitespace-nowrap px-2 py-2 text-right font-medium">
+                    <th
+                      className="relative whitespace-nowrap px-2 py-2 text-right font-medium"
+                      style={{ width: `${phoneCols.widths.sizeWidth}px` }}
+                    >
+                      <ColumnResizeHandle
+                        active={phoneCols.draggingCol === "size"}
+                        title={t.colResizeHint}
+                        onPointerDown={(e) => {
+                          phoneCols.startResize("size", e);
+                        }}
+                        onPointerMove={phoneCols.moveResize}
+                        onPointerUp={phoneCols.endResize}
+                        onDoubleClick={() => {
+                          phoneCols.resetCol("size");
+                        }}
+                      />
                       {t.colSize}
                     </th>
-                    <th className="w-36 whitespace-nowrap px-2 py-2 font-medium">
+                    <th
+                      className="relative whitespace-nowrap px-2 py-2 font-medium"
+                      style={{ width: `${phoneCols.widths.modifiedWidth}px` }}
+                    >
+                      <ColumnResizeHandle
+                        active={phoneCols.draggingCol === "modified"}
+                        title={t.colResizeHint}
+                        onPointerDown={(e) => {
+                          phoneCols.startResize("modified", e);
+                        }}
+                        onPointerMove={phoneCols.moveResize}
+                        onPointerUp={phoneCols.endResize}
+                        onDoubleClick={() => {
+                          phoneCols.resetCol("modified");
+                        }}
+                      />
                       {t.colModified}
                     </th>
-                    <th className="w-20 py-2 pr-2" />
+                    <th className="w-16 py-2 pr-2" />
                   </tr>
                 </thead>
                 <tbody>
                   {phoneEntries.map((entry) => {
                     const checked = phoneChecked.includes(entry.path);
                     const folderMeta = folderScanLookup.get(entry.path);
-                    const dirTip = getAndroidDirectoryTip(entry.path, entry.name, locale);
+                    const dirTip = getAndroidDirectoryTip(
+                      entry.path,
+                      entry.name,
+                      locale,
+                      devicePackages,
+                    );
                     const isKernel = isVirtualKernelPath(entry.path);
                     const isLocked = !isKernel && entry.accessible === false;
                     const isExpectedLocked = isLocked && !isUserStorageContentPath(entry.path);
@@ -1234,7 +1379,7 @@ export function WorkbenchView({
                               />
                             )}
                             <span
-                              className={`max-w-[65%] shrink-0 truncate font-medium ${
+                              className={`min-w-0 shrink truncate font-medium ${
                                 isUnexpectedLocked
                                   ? "text-amber-600 dark:text-amber-400"
                                   : isExpectedLocked
@@ -1267,6 +1412,7 @@ export function WorkbenchView({
                                 entryName={entry.name}
                                 locale={locale}
                                 hideBadge={isKernel || isExpectedLocked || isUnexpectedLocked}
+                                devicePackages={devicePackages}
                               />
                             )}
                             {!dirTip && entry.symlink_target && (
@@ -1422,6 +1568,35 @@ export function WorkbenchView({
           </div>
         </section>
 
+        {/* Draggable Split-Pane Divider */}
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          title={t.splitResizeHint}
+          onPointerDown={handleSplitPointerDown}
+          onPointerMove={handleSplitPointerMove}
+          onPointerUp={finishSplitDrag}
+          onPointerCancel={finishSplitDrag}
+          onDoubleClick={() => {
+            setLeftPanePercent(50);
+            try {
+              window.localStorage.setItem(SPLIT_PANE_STORAGE_KEY, "50");
+            } catch {
+              // Ignore storage failures.
+            }
+          }}
+          className="group/split relative flex w-1.5 shrink-0 cursor-col-resize touch-none select-none items-center justify-center"
+          style={{ backgroundColor: "var(--bg-window)" }}
+        >
+          <div
+            className={`h-full w-px transition-colors ${
+              splitting
+                ? "bg-[var(--accent)]"
+                : "bg-[var(--border-hairline)] group-hover/split:bg-[var(--accent)]"
+            }`}
+          />
+        </div>
+
         {/* RIGHT PANE: LOCAL MAC COMPUTER */}
         <section
           className="flex min-w-0 flex-1 flex-col"
@@ -1435,7 +1610,7 @@ export function WorkbenchView({
               borderColor: "var(--border-hairline)",
             }}
           >
-            <div className="flex min-w-0 items-center gap-2 overflow-x-auto">
+            <div className="flex min-w-0 items-center gap-2 overflow-x-auto [&::-webkit-scrollbar]:hidden">
               <Laptop className="h-4 w-4 shrink-0" style={{ color: "var(--text-secondary)" }} />
               <span className="shrink-0 text-sm font-semibold">{t.paneComputer}</span>
 
@@ -1610,7 +1785,7 @@ export function WorkbenchView({
                 {t.computerEmptyDir}
               </div>
             ) : (
-              <table className="w-full border-collapse text-left text-sm">
+              <table className="w-full table-fixed border-collapse text-left text-sm">
                 <thead
                   className="sticky top-0 z-10 border-b text-[13px]"
                   style={{
@@ -1636,10 +1811,40 @@ export function WorkbenchView({
                       />
                     </th>
                     <th className="px-2 py-2 font-medium">{t.colName}</th>
-                    <th className="w-28 whitespace-nowrap px-2 py-2 text-right font-medium">
+                    <th
+                      className="relative whitespace-nowrap px-2 py-2 text-right font-medium"
+                      style={{ width: `${localCols.widths.sizeWidth}px` }}
+                    >
+                      <ColumnResizeHandle
+                        active={localCols.draggingCol === "size"}
+                        title={t.colResizeHint}
+                        onPointerDown={(e) => {
+                          localCols.startResize("size", e);
+                        }}
+                        onPointerMove={localCols.moveResize}
+                        onPointerUp={localCols.endResize}
+                        onDoubleClick={() => {
+                          localCols.resetCol("size");
+                        }}
+                      />
                       {t.colSize}
                     </th>
-                    <th className="w-44 whitespace-nowrap px-2 py-2 font-medium">
+                    <th
+                      className="relative whitespace-nowrap px-2 py-2 font-medium"
+                      style={{ width: `${localCols.widths.modifiedWidth}px` }}
+                    >
+                      <ColumnResizeHandle
+                        active={localCols.draggingCol === "modified"}
+                        title={t.colResizeHint}
+                        onPointerDown={(e) => {
+                          localCols.startResize("modified", e);
+                        }}
+                        onPointerMove={localCols.moveResize}
+                        onPointerUp={localCols.endResize}
+                        onDoubleClick={() => {
+                          localCols.resetCol("modified");
+                        }}
+                      />
                       {t.colModified}
                     </th>
                     <th className="w-12 py-2 pr-2" />
@@ -1988,6 +2193,7 @@ export function WorkbenchView({
         <TransferActivityBar
           session={activity}
           telemetry={telemetry}
+          devicePackages={devicePackages}
           locale={locale}
           onCancel={() => {
             void api.cancelActiveOperation();

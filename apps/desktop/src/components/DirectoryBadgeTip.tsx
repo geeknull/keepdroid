@@ -5,7 +5,7 @@ import {
   getQueueItemBadge,
   type DirectoryTagTone,
 } from "../lib/androidDirGuide";
-import type { Locale } from "../types/droidark";
+import type { DevicePackageHint, Locale } from "../types/droidark";
 
 export function tagToneBadgeStyle(tone: DirectoryTagTone): {
   className: string;
@@ -56,6 +56,8 @@ interface DirectoryBadgeTipProps {
   showShort?: boolean;
   /** Fall back to generic queue category tag when the path is not in the curated guide. */
   allowGenericFallback?: boolean;
+  /** Optional on-device package map queried from ADB `pm list packages -f`. */
+  devicePackages?: ReadonlyMap<string, DevicePackageHint>;
 }
 
 /**
@@ -69,8 +71,9 @@ export function DirectoryBadgeTip({
   hideBadge = false,
   showShort = true,
   allowGenericFallback = false,
+  devicePackages,
 }: DirectoryBadgeTipProps) {
-  const tip = getAndroidDirectoryTip(remotePath, entryName, locale);
+  const tip = getAndroidDirectoryTip(remotePath, entryName, locale, devicePackages);
   const fallback = !tip && allowGenericFallback ? getQueueItemBadge(remotePath, entryName, locale) : null;
 
   const tag = tip?.tag ?? fallback?.tag ?? null;

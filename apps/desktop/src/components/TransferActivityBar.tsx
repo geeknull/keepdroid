@@ -20,7 +20,7 @@ import {
 import type { TranslationKeys } from "../i18n/translations";
 import { formatBytes } from "../lib/format";
 import { isExpectedSystemSkip } from "../lib/skipClassification";
-import type { CoreEvent, Locale } from "../types/droidark";
+import type { CoreEvent, DevicePackageHint, Locale } from "../types/droidark";
 import { DirectoryBadgeTip } from "./DirectoryBadgeTip";
 import { ReadOnlyArchiveBrowser } from "./ReadOnlyArchiveBrowser";
 
@@ -170,6 +170,7 @@ export interface ActivitySession {
 interface TransferActivityBarProps {
   session: ActivitySession;
   telemetry: LiveTelemetry;
+  devicePackages?: ReadonlyMap<string, DevicePackageHint>;
   locale: Locale;
   onCancel: () => void;
   onDismiss: () => void;
@@ -217,6 +218,7 @@ function readSavedDrawerHeight(): number {
 export function TransferActivityBar({
   session,
   telemetry,
+  devicePackages,
   locale,
   onCancel,
   onDismiss,
@@ -950,6 +952,7 @@ export function TransferActivityBar({
                 onBackToQueue={() => {
                   setBrowseTarget(null);
                 }}
+                devicePackages={devicePackages}
                 locale={locale}
                 t={t}
               />
@@ -1040,6 +1043,7 @@ export function TransferActivityBar({
                               locale={locale}
                               showShort={!showingLiveFile}
                               allowGenericFallback
+                              devicePackages={devicePackages}
                             />
                           )}
                           {showingLiveFile && item.current_file && (

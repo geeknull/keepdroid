@@ -91,6 +91,12 @@ export interface QuickStorageRoot {
   label: string;
 }
 
+export interface DevicePackageHint {
+  package_name: string;
+  is_third_party: boolean;
+  apk_hint: string | null;
+}
+
 export interface LocalDirEntry {
   name: string;
   path: string;

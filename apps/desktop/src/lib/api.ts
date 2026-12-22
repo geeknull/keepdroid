@@ -9,6 +9,7 @@ import type {
   BatchTransferSummary,
   CoreEvent,
   DeviceInfo,
+  DevicePackageHint,
   DownloadChannel,
   DownloadSourceInfo,
   DroidArkConfig,
@@ -84,6 +85,9 @@ export const api = {
   deleteHistoryRun: async (runId: string): Promise<void> => {
     await invoke("delete_history_run_cmd", { runId });
   },
+
+  listDevicePackages: (serial: string): Promise<DevicePackageHint[]> =>
+    invoke<DevicePackageHint[]>("list_device_packages", { serial }),
 
   filesStorageRoots: (serial: string): Promise<QuickStorageRoot[]> =>
     invoke<QuickStorageRoot[]>("files_storage_roots", { serial }),

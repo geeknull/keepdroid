@@ -15,7 +15,7 @@ import type { TranslationKeys } from "../i18n/translations";
 import { api, errorMessage } from "../lib/api";
 import { formatBytes, formatDuration, formatIsoDate } from "../lib/format";
 import { effectiveRunTone, isExpectedSystemSkip } from "../lib/skipClassification";
-import type { DeviceInfo, Locale, RunRecord } from "../types/droidark";
+import type { DeviceInfo, DevicePackageHint, Locale, RunRecord } from "../types/droidark";
 
 interface HistoryViewProps {
   runs: RunRecord[];
@@ -23,6 +23,7 @@ interface HistoryViewProps {
   onSelectRun: (runId: string | null) => void;
   onRefresh: () => Promise<void>;
   selectedDevice: DeviceInfo | null;
+  devicePackages?: ReadonlyMap<string, DevicePackageHint>;
   locale: Locale;
   t: TranslationKeys;
 }
@@ -35,6 +36,7 @@ export function HistoryView({
   onSelectRun,
   onRefresh,
   selectedDevice,
+  devicePackages,
   locale,
   t,
 }: HistoryViewProps) {
@@ -313,6 +315,7 @@ export function HistoryView({
                     rootLocalPath={activeRun.destination}
                     initialLocalPath={activeRun.destination}
                     logicalRootPrefix=""
+                    devicePackages={devicePackages}
                     locale={locale}
                     t={t}
                   />

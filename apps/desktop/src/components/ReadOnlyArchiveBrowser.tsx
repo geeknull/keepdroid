@@ -14,7 +14,9 @@ import type { TranslationKeys } from "../i18n/translations";
 import { getAndroidDirectoryTip } from "../lib/androidDirGuide";
 import { api, errorMessage } from "../lib/api";
 import { formatBytes, formatUnixSecs } from "../lib/format";
-import type { LocalDirEntry, Locale } from "../types/droidark";
+import { useResizableColumns } from "../lib/useResizableColumns";
+import type { DevicePackageHint, LocalDirEntry, Locale } from "../types/droidark";
+import { ColumnResizeHandle } from "./ColumnResizeHandle";
 import { DirectoryBadgeTip } from "./DirectoryBadgeTip";
 
 interface ReadOnlyArchiveBrowserProps {
@@ -34,6 +36,8 @@ interface ReadOnlyArchiveBrowserProps {
   rootLabel?: string;
   /** Optional back button callback (used inside `TransferActivityBar` to return to the queue). */
   onBackToQueue?: () => void;
+  /** Optional on-device package map for resolving `Android/data/<pkg>` app names. */
+  devicePackages?: ReadonlyMap<string, DevicePackageHint>;
   locale: Locale;
   t: TranslationKeys;
 }
@@ -82,9 +86,18 @@ export function ReadOnlyArchiveBrowser({
   knownEmpty = false,
   rootLabel,
   onBackToQueue,
+  devicePackages,
   locale,
   t,
 }: ReadOnlyArchiveBrowserProps) {
+  const {
+    widths: colWidths,
+    draggingCol,
+    startResize,
+    moveResize,
+    endResize,
+    resetCol,
+  } = useResizableColumns("droidark.cols.readonly", { sizeWidth: 96, modifiedWidth: 162 });
   const normRoot = useMemo(() => normalizePosix(rootLocalPath), [rootLocalPath]);
   const normInitial = useMemo(() => normalizePosix(initialLocalPath), [initialLocalPath]);
 
@@ -281,10 +294,40 @@ export function ReadOnlyArchiveBrowser({
             >
               <tr>
                 <th className="px-2 py-1.5 font-medium">{t.colName}</th>
-                <th className="w-24 whitespace-nowrap px-2 py-1.5 text-right font-medium">
+                <th
+                  className="relative whitespace-nowrap px-2 py-1.5 text-right font-medium"
+                  style={{ width: `${colWidths.sizeWidth}px` }}
+                >
+                  <ColumnResizeHandle
+                    active={draggingCol === "size"}
+                    title={t.colResizeHint}
+                    onPointerDown={(e) => {
+                      startResize("size", e);
+                    }}
+                    onPointerMove={moveResize}
+                    onPointerUp={endResize}
+                    onDoubleClick={() => {
+                      resetCol("size");
+                    }}
+                  />
                   {t.colSize}
                 </th>
-                <th className="w-40 whitespace-nowrap px-2 py-1.5 font-medium">
+                <th
+                  className="relative whitespace-nowrap px-2 py-1.5 font-medium"
+                  style={{ width: `${colWidths.modifiedWidth}px` }}
+                >
+                  <ColumnResizeHandle
+                    active={draggingCol === "modified"}
+                    title={t.colResizeHint}
+                    onPointerDown={(e) => {
+                      startResize("modified", e);
+                    }}
+                    onPointerMove={moveResize}
+                    onPointerUp={endResize}
+                    onDoubleClick={() => {
+                      resetCol("modified");
+                    }}
+                  />
                   {t.colModified}
                 </th>
                 <th className="w-8 py-1.5" />
@@ -298,7 +341,7 @@ export function ReadOnlyArchiveBrowser({
                   logicalRootPrefix,
                 );
                 const dirTip = entry.is_dir
-                  ? getAndroidDirectoryTip(logicalPath, entry.name, locale)
+                  ? getAndroidDirectoryTip(logicalPath, entry.name, locale, devicePackages)
                   : null;
                 return (
                   <tr
@@ -333,7 +376,7 @@ export function ReadOnlyArchiveBrowser({
                               e.stopPropagation();
                               setCurrentPath(normalizePosix(entry.path));
                             }}
-                            className="max-w-[60%] shrink-0 truncate text-left font-medium hover:underline"
+                            className="min-w-0 shrink truncate text-left font-medium hover:underline"
                           >
                             {entry.name}
                           </button>
@@ -345,6 +388,7 @@ export function ReadOnlyArchiveBrowser({
                             remotePath={logicalPath}
                             entryName={entry.name}
                             locale={locale}
+                            devicePackages={devicePackages}
                           />
                         )}
                       </div>

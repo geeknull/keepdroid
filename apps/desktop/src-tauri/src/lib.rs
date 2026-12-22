@@ -129,6 +129,18 @@ pub struct BatchTransferSummary {
     pub warnings: Vec<String>,
 }
 
+/// Lightweight on-device package descriptor queried via `pm list packages -f` so
+/// `Android/data/<pkg>` folders can identify installed apps, system APKs, and uninstalled remnants.
+#[derive(Clone, Debug, Serialize)]
+pub struct DevicePackageHint {
+    /// Android package identifier (e.g., `com.miui.carlink`).
+    pub package_name: String,
+    /// `true` when installed as a third-party user app (`pm list packages -3`).
+    pub is_third_party: bool,
+    /// Non-generic APK or folder name extracted from the APK path (e.g., `CarWith`).
+    pub apk_hint: Option<String>,
+}
+
 /// Well-known host quick-jump shortcuts for the local pane.
 #[derive(Clone, Debug, Serialize)]
 pub struct LocalQuickPaths {
@@ -393,6 +405,89 @@ fn delete_history_run_cmd(run_id: String) -> Result<(), String> {
     HistoryStore::from_config_store(&store)
         .delete_run(&parsed)
         .map_err(|e| e.to_string())
+}
+
+fn extract_apk_hint(apk_path: &str) -> Option<String> {
+    let trimmed = apk_path.trim().trim_end_matches('/');
+    let file_name = trimmed.rsplit('/').next()?;
+    let stem = file_name.strip_suffix(".apk").unwrap_or(file_name).trim();
+    if !stem.is_empty() && !stem.eq_ignore_ascii_case("base") && !stem.starts_with("split_") {
+        return Some(stem.to_string());
+    }
+    // For `/data/app/MIUISoundRecorderTargetSdk30/base.apk`, recover the meaningful parent name
+    // while ignoring random Android 11+ `~~hash==` / `<pkg>-<hash>==` directories.
+    let parent = trimmed.rsplit('/').nth(1)?;
+    if !parent.is_empty()
+        && !parent.starts_with("~~")
+        && !parent.contains('.')
+        && !parent.contains('-')
+        && !parent.ends_with("==")
+        && !matches!(parent, "app" | "priv-app" | "overlay" | "framework")
+    {
+        return Some(parent.to_string());
+    }
+    None
+}
+
+#[tauri::command]
+async fn list_device_packages(serial: String) -> Result<Vec<DevicePackageHint>, String> {
+    let store = open_store()?;
+    let config = store.load().map_err(|e| e.to_string())?;
+    let adb_path = discover_adb(&store, &config).map_err(|e| e.to_string())?;
+    let parsed = DeviceSerial::parse(serial).map_err(|e| e.to_string())?;
+
+    let output = tokio::process::Command::new(&adb_path)
+        .args([
+            "-s",
+            parsed.as_str(),
+            "shell",
+            "pm list packages -f 2>/dev/null; echo __DROIDARK_THIRD__; pm list packages -3 2>/dev/null",
+        ])
+        .output()
+        .await
+        .map_err(|e| e.to_string())?;
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let mut all_entries: Vec<(String, Option<String>)> = Vec::new();
+    let mut third_party = std::collections::HashSet::new();
+    let mut in_third = false;
+
+    for raw in stdout.lines() {
+        let line = raw.trim();
+        if line == "__DROIDARK_THIRD__" {
+            in_third = true;
+            continue;
+        }
+        let Some(rest) = line.strip_prefix("package:") else {
+            continue;
+        };
+        if in_third {
+            let pkg = rest.trim();
+            if !pkg.is_empty() {
+                third_party.insert(pkg.to_string());
+            }
+        } else if let Some((apk_path, pkg)) = rest.rsplit_once('=') {
+            let pkg_clean = pkg.trim();
+            if !pkg_clean.is_empty() {
+                all_entries.push((pkg_clean.to_string(), extract_apk_hint(apk_path)));
+            }
+        }
+    }
+
+    let mut out: Vec<DevicePackageHint> = all_entries
+        .into_iter()
+        .map(|(package_name, apk_hint)| {
+            let is_third_party = third_party.contains(&package_name);
+            DevicePackageHint {
+                package_name,
+                is_third_party,
+                apk_hint,
+            }
+        })
+        .collect();
+    out.sort_by(|a, b| a.package_name.cmp(&b.package_name));
+    out.dedup_by(|a, b| a.package_name == b.package_name);
+    Ok(out)
 }
 
 #[tauri::command]
@@ -1395,6 +1490,7 @@ pub fn run() {
             get_history_report_cmd,
             delete_history_run_cmd,
             list_apps_cmd,
+            list_device_packages,
             export_apps_cmd,
             files_storage_roots,
             files_list_dir,

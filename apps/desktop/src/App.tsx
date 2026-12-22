@@ -23,6 +23,7 @@ import { api } from "./lib/api";
 import type {
   AdbStatus,
   DeviceInfo,
+  DevicePackageHint,
   DroidArkConfig,
   Locale,
   RunRecord,
@@ -63,6 +64,9 @@ export default function App() {
   const [runs, setRuns] = useState<RunRecord[]>([]);
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
   const [telemetry, setTelemetry] = useState<LiveTelemetry>(() => createEmptyTelemetry());
+  const [devicePackages, setDevicePackages] = useState<ReadonlyMap<string, DevicePackageHint>>(
+    () => new Map(),
+  );
   const [wirelessOpen, setWirelessOpen] = useState(false);
   const [refreshingDevices, setRefreshingDevices] = useState(false);
 
@@ -175,6 +179,31 @@ export default function App() {
   };
 
   const selectedDevice = devices.find((d) => d.serial === selectedSerial) ?? null;
+
+  useEffect(() => {
+    const serial = selectedDevice?.state === "online" ? selectedDevice.serial : null;
+    if (!serial) {
+      setDevicePackages(new Map());
+      return;
+    }
+    let cancelled = false;
+    api
+      .listDevicePackages(serial)
+      .then((list) => {
+        if (cancelled) return;
+        const map = new Map<string, DevicePackageHint>();
+        for (const item of list) {
+          map.set(item.package_name.toLowerCase(), item);
+        }
+        setDevicePackages(map);
+      })
+      .catch(() => {
+        if (!cancelled) setDevicePackages(new Map());
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedDevice?.serial, selectedDevice?.state]);
 
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden">
@@ -358,6 +387,7 @@ export default function App() {
           {nav === "workspace" && (
             <WorkbenchView
               selectedDevice={selectedDevice}
+              devicePackages={devicePackages}
               locale={config.locale}
               defaultIncremental={config.default_incremental_mode}
               defaultVerify={config.default_verify_level}
@@ -386,6 +416,7 @@ export default function App() {
               onSelectRun={setSelectedRunId}
               onRefresh={refreshHistory}
               selectedDevice={selectedDevice}
+              devicePackages={devicePackages}
               locale={config.locale}
               t={t}
             />
