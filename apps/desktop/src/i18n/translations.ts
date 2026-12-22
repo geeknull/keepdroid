@@ -254,6 +254,14 @@ const enUS = {
   settingsInstallBtn: "Download & Install ADB",
   settingsInstallingBtn: "Downloading...",
   settingsImportBtn: "Import ZIP / adb",
+  settingsMirrorListTitle: "Candidate download URLs (tried in order)",
+  settingsMirrorPrimary: "Primary",
+  settingsMirrorFallback: "Fallback",
+  settingsCopyUrl: "Copy",
+  settingsCopyAll: "Copy all",
+  settingsCopied: "Copied",
+  settingsOpenBrowser: "Open in browser",
+  settingsCopyPath: "Copy path",
 };
 
 export type TranslationKeys = typeof enUS;
@@ -512,6 +520,14 @@ const zhCN: TranslationKeys = {
   settingsInstallBtn: "下载并安装 ADB",
   settingsInstallingBtn: "正在下载...",
   settingsImportBtn: "导入本地 ZIP / adb",
+  settingsMirrorListTitle: "候选下载地址（按顺序自动尝试）",
+  settingsMirrorPrimary: "首选",
+  settingsMirrorFallback: "备用",
+  settingsCopyUrl: "复制",
+  settingsCopyAll: "复制全部",
+  settingsCopied: "已复制",
+  settingsOpenBrowser: "浏览器打开",
+  settingsCopyPath: "复制路径",
 };
 
 export function getTranslations(locale: Locale): TranslationKeys {

@@ -185,6 +185,14 @@ export const api = {
     await invoke("local_open_in_file_manager", { path });
   },
 
+  copyTextToClipboard: async (text: string): Promise<void> => {
+    await invoke("copy_text_to_clipboard", { text });
+  },
+
+  openExternalUrl: async (url: string): Promise<void> => {
+    await invoke("open_external_url", { url });
+  },
+
   listenCoreEvents: (handler: (event: CoreEvent) => void): Promise<UnlistenFn> =>
     listen<CoreEvent>("droidark://event", (ev) => {
       handler(ev.payload);

@@ -2,10 +2,13 @@ import { useEffect, useState } from "react";
 import {
   AlertCircle,
   ArrowLeft,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Copy,
   Download,
+  ExternalLink,
   FolderInput,
   RefreshCw,
   X,
@@ -51,7 +54,25 @@ export function SettingsView({
   const [installing, setInstalling] = useState(false);
   const [rechecking, setRechecking] = useState(false);
   const [savedFlash, setSavedFlash] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const copyToClipboard = async (text: string, key: string): Promise<void> => {
+    try {
+      await api.copyTextToClipboard(text);
+    } catch {
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch (err) {
+        setFeedback({ ok: false, text: errorMessage(err) });
+        return;
+      }
+    }
+    setCopiedKey(key);
+    window.setTimeout(() => {
+      setCopiedKey((prev) => (prev === key ? null : prev));
+    }, 1500);
+  };
 
   useEffect(() => {
     setAdbPath(config.adb_path ?? "");
@@ -351,11 +372,28 @@ export function SettingsView({
                   )}
                 </div>
                 {adbStatus?.path && (
-                  <div
-                    className="mt-0.5 truncate pl-4 font-mono text-xs"
-                    style={{ color: "var(--text-muted)" }}
-                  >
-                    {adbStatus.path}
+                  <div className="mt-1 flex items-center gap-1.5 pl-4">
+                    <span
+                      className="min-w-0 select-all break-all font-mono text-xs"
+                      style={{ color: "var(--text-muted)" }}
+                    >
+                      {adbStatus.path}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (adbStatus.path) void copyToClipboard(adbStatus.path, "adb-path");
+                      }}
+                      className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-xs hover:bg-[var(--bg-hover)]"
+                      style={{ color: "var(--text-muted)" }}
+                      title={t.settingsCopyPath}
+                    >
+                      {copiedKey === "adb-path" ? (
+                        <Check className="h-3 w-3 text-emerald-500" />
+                      ) : (
+                        <Copy className="h-3 w-3" />
+                      )}
+                    </button>
                   </div>
                 )}
               </div>
@@ -440,13 +478,145 @@ export function SettingsView({
                   )}
 
                   {candidateUrls.length > 0 && (
-                    <ul className="space-y-0.5 font-mono text-xs" style={{ color: "var(--text-muted)" }}>
-                      {candidateUrls.map((u) => (
-                        <li key={u.url} className="truncate">
-                          {u.label}: {u.url}
-                        </li>
-                      ))}
-                    </ul>
+                    <div
+                      className="overflow-hidden rounded-md border"
+                      style={{
+                        backgroundColor: "var(--bg-surface)",
+                        borderColor: "var(--border-hairline)",
+                      }}
+                    >
+                      <div
+                        className="flex items-center justify-between gap-2 border-b px-3 py-2 text-xs"
+                        style={{
+                          backgroundColor: "var(--bg-window)",
+                          borderColor: "var(--border-hairline)",
+                        }}
+                      >
+                        <span className="font-medium" style={{ color: "var(--text-secondary)" }}>
+                          {t.settingsMirrorListTitle}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const allUrls = candidateUrls.map((u) => u.url).join("\n");
+                            void copyToClipboard(allUrls, "all-mirrors");
+                          }}
+                          className="inline-flex items-center gap-1 rounded px-2 py-0.5 font-medium hover:bg-[var(--bg-hover)]"
+                          style={{
+                            color:
+                              copiedKey === "all-mirrors"
+                                ? undefined
+                                : "var(--text-secondary)",
+                          }}
+                        >
+                          {copiedKey === "all-mirrors" ? (
+                            <>
+                              <Check className="h-3.5 w-3.5 text-emerald-500" />
+                              <span className="text-emerald-600 dark:text-emerald-400">
+                                {t.settingsCopied}
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3.5 w-3.5" />
+                              <span>{t.settingsCopyAll}</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+
+                      <ul className="divide-y divide-[var(--border-hairline)]">
+                        {candidateUrls.map((u, idx) => {
+                          const itemKey = `mirror-${u.url}`;
+                          const copied = copiedKey === itemKey;
+                          const isPrimary = idx === 0;
+                          return (
+                            <li key={u.url} className="space-y-1.5 px-3 py-2.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex min-w-0 items-center gap-2">
+                                  <span
+                                    className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium ${
+                                      isPrimary
+                                        ? "bg-sky-500/12 text-sky-700 dark:bg-sky-400/16 dark:text-sky-300"
+                                        : ""
+                                    }`}
+                                    style={
+                                      isPrimary
+                                        ? undefined
+                                        : {
+                                            backgroundColor: "var(--bg-subtle)",
+                                            color: "var(--text-muted)",
+                                          }
+                                    }
+                                  >
+                                    {idx + 1} ·{" "}
+                                    {isPrimary ? t.settingsMirrorPrimary : t.settingsMirrorFallback}
+                                  </span>
+                                  <span className="truncate text-[13px] font-medium">
+                                    {u.label}
+                                  </span>
+                                </div>
+
+                                <div className="flex shrink-0 items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      void copyToClipboard(u.url, itemKey);
+                                    }}
+                                    className="inline-flex items-center gap-1 rounded border px-2 py-1 text-xs font-medium hover:bg-[var(--bg-hover)]"
+                                    style={{
+                                      backgroundColor: "var(--bg-window)",
+                                      borderColor: "var(--border-hairline)",
+                                      color: copied ? undefined : "var(--text-secondary)",
+                                    }}
+                                  >
+                                    {copied ? (
+                                      <>
+                                        <Check className="h-3.5 w-3.5 text-emerald-500" />
+                                        <span className="text-emerald-600 dark:text-emerald-400">
+                                          {t.settingsCopied}
+                                        </span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Copy className="h-3.5 w-3.5" />
+                                        <span>{t.settingsCopyUrl}</span>
+                                      </>
+                                    )}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      void api.openExternalUrl(u.url);
+                                    }}
+                                    className="inline-flex items-center gap-1 rounded border px-2 py-1 text-xs hover:bg-[var(--bg-hover)]"
+                                    style={{
+                                      backgroundColor: "var(--bg-window)",
+                                      borderColor: "var(--border-hairline)",
+                                      color: "var(--text-secondary)",
+                                    }}
+                                    title={t.settingsOpenBrowser}
+                                  >
+                                    <ExternalLink className="h-3.5 w-3.5" />
+                                    <span>{t.settingsOpenBrowser}</span>
+                                  </button>
+                                </div>
+                              </div>
+
+                              <div
+                                className="select-all break-all rounded px-2.5 py-1.5 font-mono text-xs leading-relaxed"
+                                style={{
+                                  backgroundColor: "var(--bg-window)",
+                                  color: "var(--text-secondary)",
+                                }}
+                              >
+                                {u.url}
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
                   )}
 
                   <div className="flex items-center justify-between gap-4">
