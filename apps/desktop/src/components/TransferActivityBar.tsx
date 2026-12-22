@@ -470,8 +470,6 @@ export function TransferActivityBar({
   const scannedQueueCount = queue.filter(
     (q) => q.status !== "pending" && q.status !== "scanning",
   ).length;
-  const scanFolderPercent =
-    queue.length > 0 ? Math.max(4, Math.min(96, Math.round((scannedQueueCount / queue.length) * 100))) : 6;
 
   // Never display a backwards-jumping global percentage while background scanning is still adding
   // newly discovered folders; once `scanningActive` is false, lock onto exact byte ratio.
@@ -830,10 +828,7 @@ export function TransferActivityBar({
               }}
             />
           ) : session.status === "running" ? (
-            <div
-              className="scanning-bar-calm h-full rounded-full transition-all duration-500"
-              style={{ width: `${scanFolderPercent}%` }}
-            />
+            <div className="scanning-bar-calm h-full w-full rounded-full" />
           ) : (
             <div
               className={`h-full w-full opacity-40 ${
