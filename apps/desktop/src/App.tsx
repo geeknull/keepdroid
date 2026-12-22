@@ -13,8 +13,10 @@ import {
 
 import { AdbSetupBanner } from "./components/AdbSetupBanner";
 import {
+  TransferActivityBar,
   createEmptyTelemetry,
   reduceTelemetry,
+  type ActivitySession,
   type LiveTelemetry,
 } from "./components/TransferActivityBar";
 import { WirelessModal } from "./components/WirelessModal";
@@ -64,6 +66,7 @@ export default function App() {
   const [runs, setRuns] = useState<RunRecord[]>([]);
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
   const [telemetry, setTelemetry] = useState<LiveTelemetry>(() => createEmptyTelemetry());
+  const [activity, setActivity] = useState<ActivitySession | null>(null);
   const [devicePackages, setDevicePackages] = useState<ReadonlyMap<string, DevicePackageHint>>(
     () => new Map(),
   );
@@ -339,6 +342,13 @@ export default function App() {
             >
               <ArrowLeftRight className="h-4 w-4 shrink-0" />
               <span>{t.navWorkspace}</span>
+              {activity?.status === "running" && (
+                <span
+                  className="ml-auto h-2 w-2 shrink-0 animate-pulse rounded-full"
+                  style={{ backgroundColor: "var(--accent)" }}
+                  title={activity.title}
+                />
+              )}
             </button>
 
             <button
@@ -383,8 +393,8 @@ export default function App() {
           </button>
         </nav>
 
-        <div className="min-w-0 flex-1 overflow-hidden">
-          {nav === "workspace" && (
+        <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
+          <div className={nav === "workspace" ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "hidden"}>
             <WorkbenchView
               selectedDevice={selectedDevice}
               devicePackages={devicePackages}
@@ -392,6 +402,8 @@ export default function App() {
               defaultIncremental={config.default_incremental_mode}
               defaultVerify={config.default_verify_level}
               telemetry={telemetry}
+              activity={activity}
+              onSetActivity={setActivity}
               onClearTelemetry={() => {
                 setTelemetry(createEmptyTelemetry());
               }}
@@ -407,31 +419,61 @@ export default function App() {
               }}
               t={t}
             />
-          )}
+          </div>
 
           {nav === "history" && (
-            <HistoryView
-              runs={runs}
-              selectedRunId={selectedRunId}
-              onSelectRun={setSelectedRunId}
-              onRefresh={refreshHistory}
-              selectedDevice={selectedDevice}
-              devicePackages={devicePackages}
-              locale={config.locale}
-              t={t}
-            />
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              <HistoryView
+                runs={runs}
+                selectedRunId={selectedRunId}
+                onSelectRun={setSelectedRunId}
+                onRefresh={refreshHistory}
+                selectedDevice={selectedDevice}
+                devicePackages={devicePackages}
+                operationBusy={activity?.status === "running"}
+                locale={config.locale}
+                t={t}
+              />
+            </div>
           )}
 
           {nav === "settings" && (
-            <SettingsView
-              config={config}
-              adbStatus={adbStatus}
-              onConfigSaved={(next) => {
-                setConfig(next);
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              <SettingsView
+                config={config}
+                adbStatus={adbStatus}
+                onConfigSaved={(next) => {
+                  setConfig(next);
+                }}
+                onAdbUpdated={refreshAdbAndDevices}
+                onClose={() => {
+                  setNav(lastMainNav);
+                }}
+                t={t}
+              />
+            </div>
+          )}
+
+          {activity && (
+            <TransferActivityBar
+              session={activity}
+              telemetry={telemetry}
+              devicePackages={devicePackages}
+              locale={config.locale}
+              collapseSignal={nav}
+              onCancel={() => {
+                void api.cancelActiveOperation();
               }}
-              onAdbUpdated={refreshAdbAndDevices}
-              onClose={() => {
-                setNav(lastMainNav);
+              onDismiss={() => {
+                if (activity.status !== "running") {
+                  setActivity(null);
+                }
+              }}
+              onOpenReport={(runId) => {
+                setSelectedRunId(runId);
+                setLastMainNav("history");
+                setNav("history");
+                void refreshHistory();
               }}
               t={t}
             />

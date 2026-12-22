@@ -131,6 +131,40 @@ impl HistoryStore {
         Ok(render_markdown_report(&record, locale))
     }
 
+    /// Marks any leftover `Running` records owned by `source` (e.g. `"desktop"`) as `Cancelled`.
+    ///
+    /// Called once on Desktop startup before any new operation starts so a previous crash or
+    /// force-quit never leaves permanently spinning `running` rows in History.
+    pub fn mark_interrupted_runs_cancelled(
+        &self,
+        source: &str,
+        locale: Locale,
+    ) -> CoreResult<usize> {
+        if !self.root_dir.exists() {
+            return Ok(0);
+        }
+        let mut fixed = 0usize;
+        for mut record in self.list_runs()? {
+            if record.source == source && record.status == crate::types::RunStatus::Running {
+                record.status = crate::types::RunStatus::Cancelled;
+                record.finished_at = Some(chrono::Utc::now());
+                if record.error_message.is_none() {
+                    record.error_message = Some(
+                        locale
+                            .pick(
+                                "Interrupted when the application closed",
+                                "应用退出时任务被中断",
+                            )
+                            .to_string(),
+                    );
+                }
+                self.save_run(&record, locale)?;
+                fixed += 1;
+            }
+        }
+        Ok(fixed)
+    }
+
     /// Deletes a single run directory from history.
     pub fn delete_run(&self, run_id: &RunId) -> CoreResult<()> {
         let dir = self.run_dir(run_id);

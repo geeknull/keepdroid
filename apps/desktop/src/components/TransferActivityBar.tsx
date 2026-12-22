@@ -172,6 +172,8 @@ interface TransferActivityBarProps {
   telemetry: LiveTelemetry;
   devicePackages?: ReadonlyMap<string, DevicePackageHint>;
   locale: Locale;
+  /** Changing this value (e.g., switching top-level nav tabs) exits fullscreen and minimizes the bar. */
+  collapseSignal?: string;
   onCancel: () => void;
   onDismiss: () => void;
   onOpenReport: (runId: string) => void;
@@ -220,6 +222,7 @@ export function TransferActivityBar({
   telemetry,
   devicePackages,
   locale,
+  collapseSignal,
   onCancel,
   onDismiss,
   onOpenReport,
@@ -234,6 +237,7 @@ export function TransferActivityBar({
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [cancelling, setCancelling] = useState(false);
   const activeRowRef = useRef<HTMLLIElement | null>(null);
+  const prevCollapseSignalRef = useRef(collapseSignal);
   const dragStateRef = useRef<{ startY: number; startHeight: number; latestHeight: number } | null>(
     null,
   );
@@ -245,6 +249,15 @@ export function TransferActivityBar({
     setDetailTab("queue");
     setBrowseTarget(null);
   }, [session.startedAtMs]);
+
+  useEffect(() => {
+    if (collapseSignal === prevCollapseSignalRef.current) return;
+    prevCollapseSignalRef.current = collapseSignal;
+    setMaximized(false);
+    if (collapseSignal !== "workspace") {
+      setExpanded(false);
+    }
+  }, [collapseSignal]);
 
   useEffect(() => {
     if (!maximized) return;
@@ -708,8 +721,9 @@ export function TransferActivityBar({
               }}
               className="flex items-center gap-1 rounded px-2 py-1 hover:bg-[var(--bg-hover)]"
               style={{ color: "var(--text-secondary)" }}
+              title={expanded ? t.actMinimizeHint : t.actExpandQueue}
             >
-              <span>{expanded ? t.scanHideDetails : t.actDetails}</span>
+              <span>{expanded ? t.actMinimize : t.actExpandQueue}</span>
               {expanded ? (
                 <ChevronDown className="h-3.5 w-3.5" />
               ) : (

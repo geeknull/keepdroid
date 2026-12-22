@@ -29,11 +29,7 @@ import {
 import { ActionDialog, type ActionDialogConfig } from "../components/ActionDialog";
 import { ColumnResizeHandle } from "../components/ColumnResizeHandle";
 import { DirectoryBadgeTip } from "../components/DirectoryBadgeTip";
-import {
-  TransferActivityBar,
-  type ActivitySession,
-  type LiveTelemetry,
-} from "../components/TransferActivityBar";
+import type { ActivitySession, LiveTelemetry } from "../components/TransferActivityBar";
 import type { TranslationKeys } from "../i18n/translations";
 import { getAndroidDirectoryTip, isVirtualKernelPath } from "../lib/androidDirGuide";
 import { api, errorMessage } from "../lib/api";
@@ -66,6 +62,8 @@ interface WorkbenchViewProps {
   defaultIncremental: IncrementalCompareMode;
   defaultVerify: VerifyLevel;
   telemetry: LiveTelemetry;
+  activity: ActivitySession | null;
+  onSetActivity: (next: ActivitySession | null) => void;
   onClearTelemetry: () => void;
   onBackupFinished: (record: RunRecord) => void;
   onOpenHistoryRun: (runId: string) => void;
@@ -112,6 +110,8 @@ export function WorkbenchView({
   defaultIncremental,
   defaultVerify,
   telemetry,
+  activity,
+  onSetActivity,
   onClearTelemetry,
   onBackupFinished,
   onOpenHistoryRun,
@@ -214,7 +214,7 @@ export function WorkbenchView({
   const [deleteConfirmed, setDeleteConfirmed] = useState(false);
 
   const [busyMode, setBusyMode] = useState<"idle" | "transfer" | "backup">("idle");
-  const [activity, setActivity] = useState<ActivitySession | null>(null);
+  const busyGuardRef = useRef(false);
   const [notice, setNotice] = useState<{
     kind: "ok" | "error";
     text: string;
@@ -374,7 +374,7 @@ export function WorkbenchView({
   }, [onlineSerial, loadPhoneDir]);
 
   const handleScanSizes = async (): Promise<void> => {
-    if (!onlineSerial) return;
+    if (!onlineSerial || busyGuardRef.current) return;
     setScanning(true);
     setNotice(null);
     try {
@@ -421,15 +421,16 @@ export function WorkbenchView({
   };
 
   const handleCopyPhoneToMac = async (): Promise<void> => {
-    if (!onlineSerial || !localPath || phoneChecked.length === 0) return;
+    if (!onlineSerial || !localPath || phoneChecked.length === 0 || busyGuardRef.current) return;
     const selected = phoneEntries.filter((e) => phoneChecked.includes(e.path));
     if (selected.length === 0) return;
 
+    busyGuardRef.current = true;
     setBusyMode("transfer");
     setNotice(null);
     onClearTelemetry();
     const startedAtMs = Date.now();
-    setActivity({
+    onSetActivity({
       kind: "download",
       title: `${t.actTitleDownload} (${selected.length} ${t.dockItemsCount})`,
       targetPath: localPath,
@@ -455,7 +456,7 @@ export function WorkbenchView({
       );
       setPhoneChecked([]);
       await loadLocalDir(localPath);
-      setActivity({
+      onSetActivity({
         kind: "download",
         title: `${t.actTitleDownload} (${selected.length} ${t.dockItemsCount})`,
         targetPath: localPath,
@@ -470,7 +471,7 @@ export function WorkbenchView({
       const msg = errorMessage(err);
       const isCancelled = msg.toLowerCase().includes("cancel");
       await loadLocalDir(localPath);
-      setActivity({
+      onSetActivity({
         kind: "download",
         title: `${t.actTitleDownload} (${selected.length} ${t.dockItemsCount})`,
         targetPath: localPath,
@@ -482,20 +483,29 @@ export function WorkbenchView({
         runId: null,
       });
     } finally {
+      busyGuardRef.current = false;
       setBusyMode("idle");
     }
   };
 
   const handleUploadMacToPhone = async (): Promise<void> => {
-    if (!onlineSerial || localChecked.length === 0 || !isPhonePathWritable(phonePath)) return;
+    if (
+      !onlineSerial ||
+      localChecked.length === 0 ||
+      !isPhonePathWritable(phonePath) ||
+      busyGuardRef.current
+    ) {
+      return;
+    }
     const selected = localEntries.filter((e) => localChecked.includes(e.path));
     if (selected.length === 0) return;
 
+    busyGuardRef.current = true;
     setBusyMode("transfer");
     setNotice(null);
     onClearTelemetry();
     const startedAtMs = Date.now();
-    setActivity({
+    onSetActivity({
       kind: "upload",
       title: `${t.actTitleUpload} (${selected.length} ${t.dockItemsCount})`,
       targetPath: phonePath,
@@ -516,7 +526,7 @@ export function WorkbenchView({
       );
       setLocalChecked([]);
       await loadPhoneDir(phonePath);
-      setActivity({
+      onSetActivity({
         kind: "upload",
         title: `${t.actTitleUpload} (${selected.length} ${t.dockItemsCount})`,
         targetPath: phonePath,
@@ -531,7 +541,7 @@ export function WorkbenchView({
       const msg = errorMessage(err);
       const isCancelled = msg.toLowerCase().includes("cancel");
       await loadPhoneDir(phonePath);
-      setActivity({
+      onSetActivity({
         kind: "upload",
         title: `${t.actTitleUpload} (${selected.length} ${t.dockItemsCount})`,
         targetPath: phonePath,
@@ -543,6 +553,7 @@ export function WorkbenchView({
         runId: null,
       });
     } finally {
+      busyGuardRef.current = false;
       setBusyMode("idle");
     }
   };
@@ -550,7 +561,8 @@ export function WorkbenchView({
   const isRootBrowseMode = !phonePath.startsWith("/storage");
 
   const handleStartBackup = async (): Promise<void> => {
-    if (!onlineSerial || !localPath) return;
+    if (!onlineSerial || !localPath || busyGuardRef.current) return;
+    busyGuardRef.current = true;
     setOptionsOpen(false);
     setBusyMode("backup");
     setNotice(null);
@@ -563,7 +575,7 @@ export function WorkbenchView({
           ? t.dockModeAppend
           : t.dockModeMirror;
 
-    setActivity({
+    onSetActivity({
       kind: "backup",
       title: `${t.actTitleBackup} · ${modeLabel}`,
       targetPath: localPath,
@@ -642,7 +654,7 @@ export function WorkbenchView({
             : record.status === "completed_with_warnings"
               ? "warnings"
               : "succeeded";
-      setActivity({
+      onSetActivity({
         kind: "backup",
         title: `${t.actTitleBackup} · ${modeLabel}`,
         targetPath: record.destination,
@@ -657,7 +669,7 @@ export function WorkbenchView({
       const msg = errorMessage(err);
       const isCancelled = msg.toLowerCase().includes("cancel");
       await loadLocalDir(localPath);
-      setActivity({
+      onSetActivity({
         kind: "backup",
         title: `${t.actTitleBackup} · ${modeLabel}`,
         targetPath: localPath,
@@ -669,6 +681,7 @@ export function WorkbenchView({
         runId: null,
       });
     } finally {
+      busyGuardRef.current = false;
       setBusyMode("idle");
     }
   };
@@ -967,7 +980,7 @@ export function WorkbenchView({
             <div className="flex shrink-0 items-center gap-1">
               <button
                 type="button"
-                disabled={!onlineSerial || scanning}
+                disabled={!onlineSerial || scanning || busyMode !== "idle"}
                 onClick={handleScanSizes}
                 className="rounded p-1.5 hover:bg-[var(--bg-hover)] disabled:opacity-40"
                 style={{ color: scanning ? "var(--accent-text)" : "var(--text-secondary)" }}
@@ -2189,24 +2202,6 @@ export function WorkbenchView({
             </div>
           </div>
         </div>
-      )}
-
-      {/* Controllable & Observable Live Transfer / Backup Activity Panel */}
-      {activity && (
-        <TransferActivityBar
-          session={activity}
-          telemetry={telemetry}
-          devicePackages={devicePackages}
-          locale={locale}
-          onCancel={() => {
-            void api.cancelActiveOperation();
-          }}
-          onDismiss={() => {
-            setActivity(null);
-          }}
-          onOpenReport={onOpenHistoryRun}
-          t={t}
-        />
       )}
 
       {/* Plain-Language Live Action Summary Strip */}

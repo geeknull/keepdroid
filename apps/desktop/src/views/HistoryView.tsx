@@ -32,6 +32,7 @@ interface HistoryViewProps {
   onRefresh: () => Promise<void>;
   selectedDevice: DeviceInfo | null;
   devicePackages?: ReadonlyMap<string, DevicePackageHint>;
+  operationBusy?: boolean;
   locale: Locale;
   t: TranslationKeys;
 }
@@ -70,6 +71,7 @@ export function HistoryView({
   onRefresh,
   selectedDevice,
   devicePackages,
+  operationBusy = false,
   locale,
   t,
 }: HistoryViewProps) {
@@ -327,7 +329,12 @@ export function HistoryView({
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    disabled={verifying || !selectedDevice || selectedDevice.state !== "online"}
+                    disabled={
+                      verifying ||
+                      operationBusy ||
+                      !selectedDevice ||
+                      selectedDevice.state !== "online"
+                    }
                     onClick={() => handleReverify(activeRun)}
                     className="flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-[13px] font-medium hover:bg-[var(--bg-hover)] disabled:opacity-40"
                     style={{ borderColor: "var(--border-strong)" }}

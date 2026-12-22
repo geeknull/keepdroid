@@ -29,36 +29,83 @@ use droidark_core::{
     StorageRootKind, VerifyRequest,
 };
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 /// Event channel emitted from `droidark-core` to the Desktop frontend.
 pub const CORE_EVENT_NAME: &str = "droidark://event";
 
-/// Shared Tauri state holding the cancellation token for the currently active long operation.
+struct ActiveOperation {
+    id: u64,
+    label: String,
+    token: CancelToken,
+}
+
+/// Shared Tauri state enforcing single-active-operation exclusivity and safe cancellation.
 #[derive(Default)]
 pub struct AppState {
-    active_cancel: Mutex<Option<CancelToken>>,
+    next_op_id: AtomicU64,
+    active: Mutex<Option<ActiveOperation>>,
+}
+
+/// RAII guard that releases an active operation slot only for its own operation ID.
+struct OperationGuard<'a> {
+    state: &'a AppState,
+    id: u64,
+    token: CancelToken,
+}
+
+impl OperationGuard<'_> {
+    fn token(&self) -> CancelToken {
+        self.token.clone()
+    }
+}
+
+impl Drop for OperationGuard<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut guard) = self.state.active.lock() {
+            if guard.as_ref().is_some_and(|op| op.id == self.id) {
+                *guard = None;
+            }
+        }
+    }
 }
 
 impl AppState {
-    fn register_token(&self) -> CancelToken {
+    fn try_acquire(&self, label: &str, locale: Locale) -> Result<OperationGuard<'_>, String> {
+        let mut guard = self
+            .active
+            .lock()
+            .map_err(|_| "failed to lock active operation state".to_string())?;
+        if let Some(existing) = guard.as_ref() {
+            return Err(match locale {
+                Locale::ZhCn => format!(
+                    "当前已有任务正在运行（{}），请等待完成或先取消当前任务。",
+                    existing.label
+                ),
+                Locale::EnUs => format!(
+                    "Another operation is already running ({}). Wait for it to finish or cancel it first.",
+                    existing.label
+                ),
+            });
+        }
+        let id = self.next_op_id.fetch_add(1, Ordering::Relaxed) + 1;
         let token = CancelToken::new();
-        if let Ok(mut guard) = self.active_cancel.lock() {
-            *guard = Some(token.clone());
-        }
-        token
-    }
-
-    fn clear_token(&self) {
-        if let Ok(mut guard) = self.active_cancel.lock() {
-            *guard = None;
-        }
+        *guard = Some(ActiveOperation {
+            id,
+            label: label.to_string(),
+            token: token.clone(),
+        });
+        Ok(OperationGuard {
+            state: self,
+            id,
+            token,
+        })
     }
 
     fn cancel_current(&self) -> bool {
-        if let Ok(guard) = self.active_cancel.lock() {
-            if let Some(token) = guard.as_ref() {
-                token.cancel();
+        if let Ok(guard) = self.active.lock() {
+            if let Some(op) = guard.as_ref() {
+                op.token.cancel();
                 return true;
             }
         }
@@ -218,7 +265,8 @@ async fn install_adb(
     locale: Locale,
 ) -> Result<InstallOutcome, String> {
     let store = open_store()?;
-    let token = state.register_token();
+    let op = state.try_acquire(locale.pick("ADB install", "安装 ADB"), locale)?;
+    let token = op.token();
     let app_clone = app.clone();
     let sink = CallbackEventSink::new(move |event| {
         let _ = app_clone.emit(CORE_EVENT_NAME, &event);
@@ -232,7 +280,6 @@ async fn install_adb(
         &sink,
     )
     .await;
-    state.clear_token();
     res.map_err(|e| e.to_string())
 }
 
@@ -299,7 +346,8 @@ async fn scan_device_cmd(
 ) -> Result<ScanReport, String> {
     let backend = open_backend()?;
     let parsed_serial = DeviceSerial::parse(serial).map_err(|e| e.to_string())?;
-    let token = state.register_token();
+    let op = state.try_acquire(locale.pick("Device scan", "扫描容量"), locale)?;
+    let token = op.token();
     let app_clone = app.clone();
     let sink = CallbackEventSink::new(move |event| {
         let _ = app_clone.emit(CORE_EVENT_NAME, &event);
@@ -312,7 +360,6 @@ async fn scan_device_cmd(
     }
     .await;
 
-    state.clear_token();
     result.map_err(|e| e.to_string())
 }
 
@@ -325,7 +372,8 @@ async fn start_backup_cmd(
     let store = open_store()?;
     let history = HistoryStore::from_config_store(&store);
     let backend = open_backend()?;
-    let token = state.register_token();
+    let op = state.try_acquire(request.locale.pick("Backup", "备份任务"), request.locale)?;
+    let token = op.token();
     let app_clone = app.clone();
     let sink = CallbackEventSink::new(move |event| {
         let _ = app_clone.emit(CORE_EVENT_NAME, &event);
@@ -340,7 +388,6 @@ async fn start_backup_cmd(
     }
     .await;
 
-    state.clear_token();
     result.map_err(|e| e.to_string())
 }
 
@@ -358,7 +405,11 @@ async fn run_verify_cmd(
     let store = open_store()?;
     let history = HistoryStore::from_config_store(&store);
     let backend = open_backend()?;
-    let token = state.register_token();
+    let op = state.try_acquire(
+        request.locale.pick("Verification", "校验任务"),
+        request.locale,
+    )?;
+    let token = op.token();
     let app_clone = app.clone();
     let sink = CallbackEventSink::new(move |event| {
         let _ = app_clone.emit(CORE_EVENT_NAME, &event);
@@ -373,7 +424,6 @@ async fn run_verify_cmd(
     }
     .await;
 
-    state.clear_token();
     result.map_err(|e| e.to_string())
 }
 
@@ -646,7 +696,8 @@ async fn files_download_batch(
 ) -> Result<BatchTransferSummary, String> {
     let backend = open_backend()?;
     let parsed_serial = DeviceSerial::parse(serial).map_err(|e| e.to_string())?;
-    let token = state.register_token();
+    let op = state.try_acquire(locale.pick("Copy to Mac", "复制到电脑"), locale)?;
+    let token = op.token();
 
     let emit = |event: CoreEvent| {
         let _ = app.emit(CORE_EVENT_NAME, &event);
@@ -995,7 +1046,6 @@ async fn files_download_batch(
     }
     .await;
 
-    state.clear_token();
     result.map_err(|e| e.to_string())
 }
 
@@ -1011,7 +1061,8 @@ async fn files_upload_batch(
     let backend = open_backend()?;
     let parsed_serial = DeviceSerial::parse(serial).map_err(|e| e.to_string())?;
     let remote_root = RemotePath::parse(&remote_dest_dir).map_err(|e| e.to_string())?;
-    let token = state.register_token();
+    let op = state.try_acquire(locale.pick("Upload to Phone", "上传到手机"), locale)?;
+    let token = op.token();
 
     let emit = |event: CoreEvent| {
         let _ = app.emit(CORE_EVENT_NAME, &event);
@@ -1192,7 +1243,6 @@ async fn files_upload_batch(
     }
     .await;
 
-    state.clear_token();
     result.map_err(|e| e.to_string())
 }
 
@@ -1543,6 +1593,19 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState::default())
+        .setup(|_app| {
+            if let Ok(store) = open_store() {
+                let locale = store.load().map(|c| c.locale).unwrap_or(Locale::ZhCn);
+                let history = HistoryStore::from_config_store(&store);
+                let _ = history.mark_interrupted_runs_cancelled("desktop", locale);
+            }
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { .. } = event {
+                window.state::<AppState>().cancel_current();
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             get_config,
             save_config,
