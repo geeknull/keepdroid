@@ -45,9 +45,9 @@ const ROOT_DIR_GUIDE: Record<string, BilingualTip> = {
     enTag: "Symlink",
     tone: "cache",
     zhShort: "内置存储快捷链接",
-    zhDetail: "指向 /storage/emulated/0 的软链接；全盘备份时会自动去重，不会重复拷贝。",
+    zhDetail: "指向 /storage/emulated/0 的软链接；备份根目录时会自动去重，不会重复拷贝。",
     enShort: "Internal storage link",
-    enDetail: "Symlink to /storage/emulated/0. Automatically deduplicated during full-root backups.",
+    enDetail: "Symlink to /storage/emulated/0. Automatically deduplicated during root backups.",
   },
   "/data": {
     zhTag: "系统私有",
@@ -1349,13 +1349,13 @@ export function getAndroidDirectoryTip(
           tag: `双开(${uid})`,
           tone: "ecosystem",
           short: `双开 / 多用户存储 (${uid})`,
-          detail: `Android 多用户或应用双开空间（用户 ID ${uid}），默认随“备份全部存储”一并包含。`,
+          detail: `Android 多用户或应用双开空间（用户 ID ${uid}），默认随“备份用户数据”一并包含。`,
         }
       : {
           tag: `Profile ${uid}`,
           tone: "ecosystem",
           short: `Dual-app / profile (${uid})`,
-          detail: `Secondary Android user or dual-app storage profile (UID ${uid}), included in All Storage backups.`,
+          detail: `Secondary Android user or dual-app storage profile (UID ${uid}), included in User Data backups.`,
         };
   }
 
