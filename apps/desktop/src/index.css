@@ -67,6 +67,21 @@ body,
   font-variant-numeric: tabular-nums;
 }
 
+@keyframes droidark-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(340%);
+  }
+}
+
+.animate-indeterminate-bar {
+  width: 30%;
+  will-change: transform;
+  animation: droidark-indeterminate 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;

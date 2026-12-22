@@ -780,14 +780,24 @@ export function TransferActivityBar({
                       : ""
               }`}
               style={{
-                width: `${Math.max(globalPercent, session.status === "running" ? 2 : 100)}%`,
+                width: `${
+                  session.status === "succeeded" || session.status === "warnings"
+                    ? 100
+                    : Math.max(globalPercent, session.status === "running" ? 2 : 0)
+                }%`,
                 backgroundColor: session.status === "running" ? "var(--accent)" : undefined,
               }}
             />
+          ) : session.status === "running" ? (
+            <div
+              className="animate-indeterminate-bar h-full rounded-full"
+              style={{ backgroundColor: "var(--accent)" }}
+            />
           ) : (
             <div
-              className="h-full w-2/5 animate-pulse rounded-full"
-              style={{ backgroundColor: "var(--accent)" }}
+              className={`h-full w-full opacity-40 ${
+                session.status === "failed" ? "bg-red-500" : "bg-amber-500"
+              }`}
             />
           )}
         </div>
