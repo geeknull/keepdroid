@@ -163,8 +163,11 @@ export const api = {
   localQuickPaths: (): Promise<LocalQuickPaths> =>
     invoke<LocalQuickPaths>("local_quick_paths"),
 
-  localListDir: (path: string): Promise<LocalDirSnapshot> =>
-    invoke<LocalDirSnapshot>("local_list_dir", { path }),
+  localListDir: (path: string, includeHidden?: boolean): Promise<LocalDirSnapshot> =>
+    invoke<LocalDirSnapshot>("local_list_dir", {
+      path,
+      includeHidden: includeHidden ?? false,
+    }),
 
   localMkdir: async (path: string): Promise<void> => {
     await invoke("local_mkdir", { path });

@@ -10,6 +10,7 @@ import {
   XCircle,
 } from "lucide-react";
 
+import { ReadOnlyArchiveBrowser } from "../components/ReadOnlyArchiveBrowser";
 import type { TranslationKeys } from "../i18n/translations";
 import { api, errorMessage } from "../lib/api";
 import { formatBytes, formatDuration, formatIsoDate } from "../lib/format";
@@ -26,7 +27,7 @@ interface HistoryViewProps {
   t: TranslationKeys;
 }
 
-type DetailTab = "summary" | "skipped" | "excluded" | "markdown";
+type DetailTab = "summary" | "files" | "skipped" | "excluded" | "markdown";
 
 export function HistoryView({
   runs,
@@ -277,6 +278,7 @@ export function HistoryView({
                 {(
                   [
                     { id: "summary" as const, label: t.historyTabSummary },
+                    { id: "files" as const, label: t.historyTabFiles },
                     { id: "skipped" as const, label: `${t.historyTabSkipped} (${skippedItems.length})` },
                     { id: "excluded" as const, label: `${t.historyTabExcluded} (${excludedItems.length})` },
                     { id: "markdown" as const, label: t.historyTabMarkdown },
@@ -299,7 +301,22 @@ export function HistoryView({
                 ))}
               </div>
 
-              <div className="flex-1 overflow-y-auto p-5">
+              <div
+                className={
+                  tab === "files"
+                    ? "flex min-h-0 flex-1 flex-col overflow-hidden p-5"
+                    : "flex-1 overflow-y-auto p-5"
+                }
+              >
+                {tab === "files" && (
+                  <ReadOnlyArchiveBrowser
+                    rootLocalPath={activeRun.destination}
+                    initialLocalPath={activeRun.destination}
+                    logicalRootPrefix=""
+                    locale={locale}
+                    t={t}
+                  />
+                )}
                 {tab === "summary" && (
                   <div className="max-w-3xl space-y-5">
                     {activeRun.verification && (

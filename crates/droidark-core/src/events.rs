@@ -32,6 +32,13 @@ pub enum CoreEvent {
         /// UTC timestamp.
         timestamp: DateTime<Utc>,
     },
+    /// Concrete host destination directory resolved at the start of a backup run.
+    DestinationResolved {
+        /// Associated run identifier, when part of a persisted run.
+        run_id: Option<RunId>,
+        /// Resolved destination directory path on the host.
+        destination: String,
+    },
     /// Incremental scan counters.
     ScanProgress {
         /// Current remote directory being inspected.

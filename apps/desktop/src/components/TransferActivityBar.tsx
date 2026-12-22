@@ -4,6 +4,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   Clock,
   ExternalLink,
@@ -17,10 +18,11 @@ import {
 } from "lucide-react";
 
 import type { TranslationKeys } from "../i18n/translations";
-import { getQueueItemBadge, type DirectoryTagTone } from "../lib/androidDirGuide";
 import { formatBytes } from "../lib/format";
 import { isExpectedSystemSkip } from "../lib/skipClassification";
 import type { CoreEvent, Locale } from "../types/droidark";
+import { DirectoryBadgeTip } from "./DirectoryBadgeTip";
+import { ReadOnlyArchiveBrowser } from "./ReadOnlyArchiveBrowser";
 
 export type ActiveTaskKind = "backup" | "download" | "upload";
 export type ActiveTaskStatus = "running" | "succeeded" | "warnings" | "cancelled" | "failed";
@@ -43,6 +45,7 @@ export interface LiveTelemetry {
   latestStage: Extract<CoreEvent, { kind: "stage_changed" }> | null;
   latestScan: Extract<CoreEvent, { kind: "scan_progress" }> | null;
   latestProgress: Extract<CoreEvent, { kind: "transfer_progress" }> | null;
+  resolvedDestination: string | null;
   queue: QueueItemState[];
   logs: Extract<CoreEvent, { kind: "stage_changed" | "log" }>[];
   skipped: Extract<CoreEvent, { kind: "item_skipped" }>[];
@@ -57,6 +60,7 @@ export function createEmptyTelemetry(): LiveTelemetry {
     latestStage: null,
     latestScan: null,
     latestProgress: null,
+    resolvedDestination: null,
     queue: [],
     logs: [],
     skipped: [],
@@ -76,6 +80,11 @@ export function reduceTelemetry(prev: LiveTelemetry, ev: CoreEvent): LiveTelemet
         latestStage: ev,
         logs: [...prev.logs.slice(-199), ev],
         lastByteAdvanceAtMs: now,
+      };
+    case "destination_resolved":
+      return {
+        ...prev,
+        resolvedDestination: ev.destination,
       };
     case "scan_progress":
       return {
@@ -168,34 +177,11 @@ interface TransferActivityBarProps {
   t: TranslationKeys;
 }
 
-function tagBadgeClasses(tone: DirectoryTagTone): { className: string; style?: React.CSSProperties } {
-  switch (tone) {
-    case "media":
-      return {
-        className: "bg-sky-500/12 text-sky-600 dark:text-sky-400",
-      };
-    case "app":
-      return {
-        className: "bg-indigo-500/12 text-indigo-600 dark:text-indigo-400",
-      };
-    case "system":
-      return {
-        className: "bg-violet-500/12 text-violet-600 dark:text-violet-400",
-      };
-    case "cache":
-      return {
-        className: "bg-zinc-500/12 text-zinc-500 dark:text-zinc-400",
-      };
-    case "neutral":
-    default:
-      return {
-        className: "",
-        style: {
-          backgroundColor: "var(--bg-subtle)",
-          color: "var(--text-muted)",
-        },
-      };
-  }
+interface BrowseTarget {
+  rootLocalPath: string;
+  initialLocalPath: string;
+  logicalRootPrefix: string;
+  knownEmpty: boolean;
 }
 
 interface StepDef {
@@ -242,6 +228,7 @@ export function TransferActivityBar({
   const [drawerHeight, setDrawerHeight] = useState<number>(readSavedDrawerHeight);
   const [resizing, setResizing] = useState(false);
   const [detailTab, setDetailTab] = useState<"queue" | "logs" | "skipped">("queue");
+  const [browseTarget, setBrowseTarget] = useState<BrowseTarget | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [cancelling, setCancelling] = useState(false);
   const activeRowRef = useRef<HTMLLIElement | null>(null);
@@ -254,6 +241,7 @@ export function TransferActivityBar({
     setExpanded(true);
     setMaximized(false);
     setDetailTab("queue");
+    setBrowseTarget(null);
   }, [session.startedAtMs]);
 
   useEffect(() => {
@@ -327,12 +315,69 @@ export function TransferActivityBar({
     latestStage,
     latestScan,
     latestProgress,
+    resolvedDestination,
     queue,
     logs,
     skipped,
     expectedSkippedCount,
     unexpectedSkippedCount,
   } = telemetry;
+
+  const effectiveArchiveRoot =
+    session.kind === "backup" ? (resolvedDestination ?? session.targetPath) : session.targetPath;
+
+  const canBrowseItem = useCallback(
+    (item: QueueItemState): boolean => {
+      if (session.kind === "upload") return false;
+      if (session.kind === "backup" && session.status === "running" && !resolvedDestination) {
+        return false;
+      }
+      return (
+        item.status === "completed" ||
+        item.status === "completed_with_skips" ||
+        item.status === "skipped_unchanged" ||
+        item.status === "transferring"
+      );
+    },
+    [resolvedDestination, session.kind, session.status],
+  );
+
+  const openItemReadOnly = useCallback(
+    (item: QueueItemState) => {
+      if (!canBrowseItem(item)) return;
+      const rootClean = effectiveArchiveRoot.replace(/\/+$/, "");
+      const isEmpty =
+        item.total_files === 0 &&
+        item.skipped_unchanged_files === 0 &&
+        item.status !== "transferring";
+
+      if (session.kind === "backup") {
+        const stripped = item.item_id.endsWith("#files")
+          ? item.item_id.slice(0, -6).replace(/^\/+/, "")
+          : item.item_id.replace(/^\/+/, "");
+        const initialLocalPath = stripped ? `${rootClean}/${stripped}` : rootClean;
+        setBrowseTarget({
+          rootLocalPath: rootClean,
+          initialLocalPath,
+          logicalRootPrefix: "",
+          knownEmpty: isEmpty,
+        });
+        return;
+      }
+
+      // Direct "Copy to Mac" download into `effectiveArchiveRoot/<label>`.
+      const parentRemote = item.item_id.includes("/")
+        ? item.item_id.slice(0, item.item_id.lastIndexOf("/")) || "/"
+        : "";
+      setBrowseTarget({
+        rootLocalPath: rootClean,
+        initialLocalPath: `${rootClean}/${item.label}`,
+        logicalRootPrefix: parentRemote,
+        knownEmpty: isEmpty,
+      });
+    },
+    [canBrowseItem, effectiveArchiveRoot, session.kind],
+  );
   const skippedTotalCount = expectedSkippedCount + unexpectedSkippedCount;
   const sortedSkipped = useMemo(() => {
     const unexpected = skipped.filter((s) => !isExpectedSystemSkip(s.path, s.reason));
@@ -849,6 +894,7 @@ export function TransferActivityBar({
                 type="button"
                 onClick={() => {
                   setDetailTab("queue");
+                  setBrowseTarget(null);
                 }}
                 className={`rounded px-2.5 py-1 font-medium ${
                   detailTab === "queue"
@@ -862,6 +908,7 @@ export function TransferActivityBar({
                 type="button"
                 onClick={() => {
                   setDetailTab("logs");
+                  setBrowseTarget(null);
                 }}
                 className={`rounded px-2.5 py-1 font-medium ${
                   detailTab === "logs"
@@ -875,6 +922,7 @@ export function TransferActivityBar({
                 type="button"
                 onClick={() => {
                   setDetailTab("skipped");
+                  setBrowseTarget(null);
                 }}
                 className={`rounded px-2.5 py-1 font-medium ${
                   detailTab === "skipped"
@@ -888,10 +936,25 @@ export function TransferActivityBar({
           </div>
 
           <div
-            className={`overflow-y-auto text-[13px] ${maximized ? "min-h-0 flex-1" : ""}`}
+            className={`flex flex-col text-[13px] ${
+              detailTab === "queue" && browseTarget ? "overflow-hidden" : "overflow-y-auto"
+            } ${maximized ? "min-h-0 flex-1" : ""}`}
             style={maximized ? undefined : { height: `${drawerHeight}px` }}
           >
-            {detailTab === "queue" &&
+            {detailTab === "queue" && browseTarget ? (
+              <ReadOnlyArchiveBrowser
+                rootLocalPath={browseTarget.rootLocalPath}
+                initialLocalPath={browseTarget.initialLocalPath}
+                logicalRootPrefix={browseTarget.logicalRootPrefix}
+                knownEmpty={browseTarget.knownEmpty}
+                onBackToQueue={() => {
+                  setBrowseTarget(null);
+                }}
+                locale={locale}
+                t={t}
+              />
+            ) : (
+              detailTab === "queue" &&
               (queue.length === 0 ? (
                 <div className="py-1" style={{ color: "var(--text-muted)" }}>
                   {t.actNoQueueYet}
@@ -900,11 +963,9 @@ export function TransferActivityBar({
                 <ul className="divide-y divide-[var(--border-hairline)]">
                   {queue.map((item) => {
                     const isActive = item.item_id === activeQueueId;
-                    const badge =
-                      session.kind === "backup"
-                        ? getQueueItemBadge(item.item_id, item.label, locale)
-                        : null;
-                    const badgeStyle = badge ? tagBadgeClasses(badge.tone) : null;
+                    const browsable = canBrowseItem(item);
+                    const entryName = item.label.split("/").pop() ?? item.label;
+                    const showingLiveFile = Boolean(item.current_file && item.status === "transferring");
                     const itemPct =
                       item.status === "completed" ||
                       item.status === "completed_with_skips" ||
@@ -947,11 +1008,15 @@ export function TransferActivityBar({
                       <li
                         key={item.item_id}
                         ref={isActive ? activeRowRef : null}
-                        className={`flex items-center justify-between gap-3 rounded px-2 py-2 ${
+                        onClick={() => {
+                          if (browsable) openItemReadOnly(item);
+                        }}
+                        className={`group flex items-center justify-between gap-3 rounded px-2 py-2 ${
                           isActive ? "bg-[var(--accent-soft)]/50" : ""
-                        }`}
+                        } ${browsable ? "cursor-pointer hover:bg-[var(--bg-hover)]" : ""}`}
+                        title={browsable ? t.actBrowseReadOnly : undefined}
                       >
-                        <div className="flex min-w-0 items-center gap-2">
+                        <div className="flex min-w-0 flex-1 items-center gap-2">
                           {item.status === "transferring" || item.status === "scanning" ? (
                             <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[var(--accent-text)]" />
                           ) : item.status === "completed" || item.status === "skipped_unchanged" ? (
@@ -964,23 +1029,22 @@ export function TransferActivityBar({
                               style={{ color: "var(--text-muted)" }}
                             />
                           )}
-                          <Folder
-                            className="h-4 w-4 shrink-0"
-                            style={{ color: "var(--text-muted)" }}
-                          />
-                          <span className="shrink-0 font-medium">{item.label}</span>
-                          {badge && badgeStyle && (
-                            <span
-                              className={`shrink-0 rounded px-1.5 py-0.5 text-xs ${badgeStyle.className}`}
-                              style={badgeStyle.style}
-                              title={badge.detail}
-                            >
-                              {badge.tag}
-                            </span>
+                          <Folder className="h-4 w-4 shrink-0 text-sky-500" />
+                          <span className="shrink-0 font-medium group-hover:underline">
+                            {item.label}
+                          </span>
+                          {session.kind === "backup" && (
+                            <DirectoryBadgeTip
+                              remotePath={item.item_id}
+                              entryName={entryName}
+                              locale={locale}
+                              showShort={!showingLiveFile}
+                              allowGenericFallback
+                            />
                           )}
-                          {item.current_file && item.status === "transferring" && (
+                          {showingLiveFile && item.current_file && (
                             <span
-                              className="min-w-0 truncate font-mono text-xs"
+                              className="min-w-0 flex-1 truncate font-mono text-xs"
                               style={{ color: "var(--text-muted)" }}
                               title={item.current_file}
                             >
@@ -992,7 +1056,7 @@ export function TransferActivityBar({
                           )}
                         </div>
 
-                        <div className="flex shrink-0 items-center gap-3.5 tabular-nums">
+                        <div className="flex shrink-0 items-center gap-3 tabular-nums">
                           {item.total_files > 0 ? (
                             <>
                               <span style={{ color: "var(--text-secondary)" }}>
@@ -1054,12 +1118,19 @@ export function TransferActivityBar({
                           >
                             {statusBadge}
                           </span>
+                          <ChevronRight
+                            className={`h-3.5 w-3.5 shrink-0 transition-opacity ${
+                              browsable ? "opacity-30 group-hover:opacity-100" : "opacity-0"
+                            }`}
+                            style={{ color: "var(--text-muted)" }}
+                          />
                         </div>
                       </li>
                     );
                   })}
                 </ul>
-              ))}
+              ))
+            )}
 
             {detailTab === "logs" &&
               (logs.length === 0 ? (

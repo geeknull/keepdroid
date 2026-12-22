@@ -1260,7 +1260,11 @@ async fn local_quick_paths() -> Result<LocalQuickPaths, String> {
 }
 
 #[tauri::command]
-async fn local_list_dir(path: String) -> Result<LocalDirSnapshot, String> {
+async fn local_list_dir(
+    path: String,
+    include_hidden: Option<bool>,
+) -> Result<LocalDirSnapshot, String> {
+    let show_hidden = include_hidden.unwrap_or(false);
     tokio::task::spawn_blocking(move || {
         let dir = PathBuf::from(&path);
         if !dir.is_dir() {
@@ -1272,7 +1276,16 @@ async fn local_list_dir(path: String) -> Result<LocalDirSnapshot, String> {
         for item in read {
             let Ok(entry) = item else { continue };
             let name = entry.file_name().to_string_lossy().to_string();
-            if name.starts_with('.') || droidark_core::planner::is_host_metadata_noise(&name) {
+            if show_hidden {
+                // Archive inspection mode retains Android dotfiles (e.g. `.xlDownload`, `.nomedia`)
+                // while still hiding DroidArk metadata and Finder `.DS_Store` noise.
+                if droidark_core::planner::is_reserved_droidark_path(&name)
+                    || matches!(name.as_str(), ".DS_Store" | "Thumbs.db" | "desktop.ini")
+                {
+                    continue;
+                }
+            } else if name.starts_with('.') || droidark_core::planner::is_host_metadata_noise(&name)
+            {
                 continue;
             }
             let Ok(meta) = entry.metadata() else { continue };

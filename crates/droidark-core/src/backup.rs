@@ -105,6 +105,10 @@ pub async fn run_backup(
         metadata: BTreeMap::new(),
     };
     history.save_run(&record, request.locale)?;
+    emit_and_log(CoreEvent::DestinationResolved {
+        run_id: Some(run_id.clone()),
+        destination: dest_dir.to_string_lossy().to_string(),
+    });
 
     let execution = execute_backup_inner(
         backend,

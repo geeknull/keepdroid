@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 
 import { ActionDialog, type ActionDialogConfig } from "../components/ActionDialog";
+import { DirectoryBadgeTip } from "../components/DirectoryBadgeTip";
 import {
   TransferActivityBar,
   type ActivitySession,
@@ -1261,12 +1262,12 @@ export function WorkbenchView({
                               </span>
                             )}
                             {dirTip && (
-                              <span
-                                className="min-w-0 flex-1 truncate text-xs"
-                                style={{ color: "var(--text-muted)" }}
-                              >
-                                · {dirTip.short}
-                              </span>
+                              <DirectoryBadgeTip
+                                remotePath={entry.path}
+                                entryName={entry.name}
+                                locale={locale}
+                                hideBadge={isKernel || isExpectedLocked || isUnexpectedLocked}
+                              />
                             )}
                             {!dirTip && entry.symlink_target && (
                               <span

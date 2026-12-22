@@ -263,7 +263,9 @@ fn make_progress_sink(json: bool) -> Box<dyn EventSink> {
             }
             eprintln!("  [{level:?}] {message}");
         }
-        CoreEvent::ScanProgress { .. } | CoreEvent::QueueItemUpdated { .. } => {}
+        CoreEvent::ScanProgress { .. }
+        | CoreEvent::QueueItemUpdated { .. }
+        | CoreEvent::DestinationResolved { .. } => {}
     }))
 }
 

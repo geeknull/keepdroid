@@ -363,6 +363,11 @@ export type CoreEvent =
       timestamp: string;
     }
   | {
+      kind: "destination_resolved";
+      run_id: string | null;
+      destination: string;
+    }
+  | {
       kind: "scan_progress";
       current_path: string;
       files_discovered: number;
