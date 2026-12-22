@@ -694,109 +694,109 @@ const USER_STORAGE_GUIDE: Record<string, BilingualTip> = {
     zhTag: "腾讯应用",
     enTag: "Tencent",
     tone: "ecosystem",
-    zhShort: "微信 / QQ 公开文件目录",
-    zhDetail: "腾讯系应用存放下载文件、收发文档与旧版 MicroMsg / QQfile_recv 的目录。",
-    enShort: "WeChat / QQ shared files",
-    enDetail: "Shared downloads, received files, and legacy data from Tencent apps.",
+    zhShort: "腾讯系应用共享目录",
+    zhDetail: "腾讯系应用在存储根目录创建的文件目录（如旧版 MicroMsg / QQfile_recv 等）。",
+    enShort: "Tencent shared folder",
+    enDetail: "Storage-root folder created by Tencent apps (e.g., legacy MicroMsg / QQfile_recv).",
   },
   baidunetdisk: {
     zhTag: "百度网盘",
     enTag: "BaiduDisk",
     tone: "ecosystem",
-    zhShort: "百度网盘离线下载目录",
-    zhDetail: "通过百度网盘客户端下载到本地手机的文件。",
-    enShort: "Baidu Netdisk downloads",
-    enDetail: "Files downloaded locally via Baidu Netdisk.",
+    zhShort: "百度网盘本地目录",
+    zhDetail: "百度网盘在存储根目录创建的下载与数据目录。",
+    enShort: "Baidu Netdisk folder",
+    enDetail: "Local download and data folder created by Baidu Netdisk.",
   },
   quark: {
-    zhTag: "夸克网盘",
+    zhTag: "夸克",
     enTag: "Quark",
     tone: "ecosystem",
-    zhShort: "夸克浏览器与网盘下载",
-    zhDetail: "夸克浏览器及夸克网盘下载的文件与缓存。",
-    enShort: "Quark downloads",
-    enDetail: "Files and caches saved by Quark Browser / Cloud Drive.",
+    zhShort: "夸克本地目录",
+    zhDetail: "夸克在存储根目录创建的下载与数据目录。",
+    enShort: "Quark folder",
+    enDetail: "Local download and data folder created by Quark.",
   },
   ucdownloads: {
     zhTag: "UC 下载",
     enTag: "UC",
     tone: "ecosystem",
     zhShort: "UC 浏览器下载目录",
-    zhDetail: "UC 浏览器保存的离线网页、视频和下载文件。",
+    zhDetail: "UC 浏览器在存储根目录创建的下载目录。",
     enShort: "UC Browser downloads",
-    enDetail: "Files downloaded via UC Browser.",
+    enDetail: "Download folder created by UC Browser.",
   },
   dingtalk: {
-    zhTag: "钉钉文件",
+    zhTag: "钉钉",
     enTag: "DingTalk",
     tone: "ecosystem",
-    zhShort: "钉钉下载与办公附件",
-    zhDetail: "钉钉聊天中接收或下载到本地的办公文档与媒体。",
-    enShort: "DingTalk files",
-    enDetail: "Work documents and attachments downloaded from DingTalk.",
+    zhShort: "钉钉本地目录",
+    zhDetail: "钉钉在存储根目录创建的文件目录。",
+    enShort: "DingTalk folder",
+    enDetail: "Local folder created by DingTalk.",
   },
   feishu: {
-    zhTag: "飞书文件",
+    zhTag: "飞书",
     enTag: "Feishu",
     tone: "ecosystem",
-    zhShort: "飞书下载与云文档导出",
-    zhDetail: "飞书应用保存到本地的聊天附件与文档。",
-    enShort: "Feishu / Lark files",
-    enDetail: "Local attachments and exports saved from Feishu / Lark.",
+    zhShort: "飞书本地目录",
+    zhDetail: "飞书在存储根目录创建的文件目录。",
+    enShort: "Feishu / Lark folder",
+    enDetail: "Local folder created by Feishu / Lark.",
   },
   netease: {
     zhTag: "网易云",
     enTag: "NetEase",
     tone: "ecosystem",
-    zhShort: "网易云音乐缓存与下载",
-    zhDetail: "网易云音乐下载的无损曲目、歌词及试听缓存。",
-    enShort: "NetEase Cloud Music",
-    enDetail: "Downloaded tracks, lyrics, and caches from NetEase Cloud Music.",
+    zhShort: "网易云音乐目录",
+    zhDetail: "网易云音乐在存储根目录创建的数据目录。",
+    enShort: "NetEase Music folder",
+    enDetail: "Storage-root folder created by NetEase Cloud Music.",
   },
   qqmusic: {
     zhTag: "QQ 音乐",
     enTag: "QQMusic",
     tone: "ecosystem",
-    zhShort: "QQ 音乐下载曲目与歌词",
-    zhDetail: "QQ 音乐客户端下载的音频文件与缓存。",
-    enShort: "QQ Music downloads",
-    enDetail: "Audio downloads and caches from QQ Music.",
+    zhShort: "QQ 音乐目录",
+    zhDetail: "QQ 音乐在存储根目录创建的数据目录。",
+    enShort: "QQ Music folder",
+    enDetail: "Storage-root folder created by QQ Music.",
   },
   kugou: {
     zhTag: "酷狗音乐",
     enTag: "KuGou",
     tone: "ecosystem",
-    zhShort: "酷狗音乐下载与缓存",
-    zhDetail: "酷狗音乐下载的歌曲、MV 与歌词缓存。",
-    enShort: "KuGou Music",
-    enDetail: "Songs and caches from KuGou Music.",
+    zhShort: "酷狗音乐目录",
+    zhDetail: "酷狗音乐在存储根目录创建的数据目录。",
+    enShort: "KuGou Music folder",
+    enDetail: "Storage-root folder created by KuGou Music.",
   },
   amap: {
     zhTag: "高德地图",
     enTag: "AMap",
     tone: "ecosystem",
-    zhShort: "高德地图离线包与语音",
-    zhDetail: "高德地图离线地图包、导航语音包与轨迹缓存。",
-    enShort: "AMap offline data",
-    enDetail: "Offline maps, voice packs, and caches for AMap.",
+    zhShort: "高德地图目录",
+    zhDetail: "高德地图在存储根目录创建的数据目录。",
+    enShort: "AMap folder",
+    enDetail: "Storage-root folder created by AMap.",
   },
   autonavi: {
     zhTag: "高德地图",
     enTag: "AMap",
     tone: "ecosystem",
-    zhShort: "高德地图导航数据目录",
-    zhDetail: "高德地图离线地图、导航语音包与运行缓存。",
-    enShort: "AMap navigation data",
-    enDetail: "AMap offline navigation maps and voice assets.",
+    zhShort: "高德地图目录",
+    zhDetail: "高德地图在存储根目录创建的数据目录。",
+    enShort: "AMap folder",
+    enDetail: "Storage-root folder created by AMap.",
   },
   baidumap: {
     zhTag: "百度地图",
     enTag: "BaiduMap",
     tone: "ecosystem",
-    zhShort: "百度地图离线包与缓存",
-    zhDetail: "百度地图离线城市包与瓦片缓存。",
-    enShort: "Baidu Map offline data",
-    enDetail: "Offline map packages and tile caches for Baidu Map.",
+    zhShort: "百度地图目录",
+    zhDetail: "百度地图在存储根目录创建的数据目录。",
+    enShort: "Baidu Map folder",
+    enDetail: "Storage-root folder created by Baidu Map.",
   },
   whatsapp: {
     zhTag: "WhatsApp",
@@ -910,615 +910,192 @@ const USER_STORAGE_GUIDE: Record<string, BilingualTip> = {
   },
 };
 
+type PackageLocation = "data" | "obb" | "media" | "root";
+
+interface KnownAppPackage {
+  zhName: string;
+  enName: string;
+  /**
+   * Only populated for universally verified high-value app storage buckets.
+   * All other packages derive strictly factual location descriptions from the Android path.
+   */
+  verifiedNote?: Partial<Record<PackageLocation, { zh: string; en: string }>>;
+}
+
 /**
- * Curated reverse-DNS Android package name dictionary used both at storage root
- * (e.g. `/storage/emulated/0/com.xiaomi.bluetooth`) and inside `Android/data/<pkg>` / `Android/obb/<pkg>`.
+ * Curated reverse-DNS Android package name dictionary used at storage root
+ * (e.g. `/storage/emulated/0/com.xiaomi.bluetooth`) and inside `Android/data`, `Android/obb`,
+ * and `Android/media`. Stores verified app names without guessing unverified per-app contents.
  */
-const KNOWN_APP_PACKAGES: Record<string, { zhName: string; enName: string; zhNote: string; enNote: string }> = {
+const KNOWN_APP_PACKAGES: Record<string, KnownAppPackage> = {
   "com.tencent.mm": {
     zhName: "微信",
     enName: "WeChat",
-    zhNote: "微信聊天图片、文件缓存与小程序数据",
-    enNote: "WeChat chat media, downloads, and mini-program caches",
+    verifiedNote: {
+      data: {
+        zh: "微信外部数据（含 MicroMsg 聊天媒体与接收文件）",
+        en: "WeChat external data (MicroMsg chat media & received files)",
+      },
+    },
   },
   "com.tencent.mobileqq": {
     zhName: "QQ",
     enName: "QQ",
-    zhNote: "QQ 聊天图片、接收文件与运行缓存",
-    enNote: "QQ chat attachments, received files, and caches",
+    verifiedNote: {
+      data: {
+        zh: "QQ 外部数据（含接收文件与聊天媒体）",
+        en: "QQ external data (received files & chat media)",
+      },
+    },
   },
-  "com.tencent.tim": {
-    zhName: "TIM",
-    enName: "TIM",
-    zhNote: "TIM 办公聊天附件与缓存",
-    enNote: "TIM work chat files and caches",
-  },
-  "com.eg.android.alipaygphone": {
-    zhName: "支付宝",
-    enName: "Alipay",
-    zhNote: "支付宝小程序缓存、资源包与日志",
-    enNote: "Alipay mini-program assets, caches, and logs",
-  },
-  "com.taobao.taobao": {
-    zhName: "淘宝",
-    enName: "Taobao",
-    zhNote: "淘宝图片缓存、直播资源与日志",
-    enNote: "Taobao image caches and resource bundles",
-  },
-  "com.ss.android.ugc.aweme": {
-    zhName: "抖音",
-    enName: "Douyin",
-    zhNote: "抖音短视频缓存、草稿素材与滤镜包",
-    enNote: "Douyin video caches, drafts, and effect packs",
-  },
-  "com.smile.gifmaker": {
-    zhName: "快手",
-    enName: "Kuaishou",
-    zhNote: "快手视频缓存、特效素材与编辑工程",
-    enNote: "Kuaishou media caches, effect resources, and editing drafts",
-  },
-  "com.xingin.xhs": {
-    zhName: "小红书",
-    enName: "Xiaohongshu",
-    zhNote: "小红书笔记图片缓存、滤镜资源与草稿",
-    enNote: "Xiaohongshu note caches, filter packs, and drafts",
-  },
-  "tv.danmaku.bili": {
-    zhName: "哔哩哔哩",
-    enName: "Bilibili",
-    zhNote: "B 站离线缓存视频、弹幕与封面缓存",
-    enNote: "Bilibili offline downloaded videos and media caches",
-  },
-  "com.zhihu.android": {
-    zhName: "知乎",
-    enName: "Zhihu",
-    zhNote: "知乎离线内容与图片缓存",
-    enNote: "Zhihu offline content and image caches",
-  },
-  "com.sina.weibo": {
-    zhName: "微博",
-    enName: "Weibo",
-    zhNote: "微博图片视频缓存与日志",
-    enNote: "Weibo media caches and logs",
-  },
-  "com.baidu.netdisk": {
-    zhName: "百度网盘",
-    enName: "Baidu Netdisk",
-    zhNote: "百度网盘传输临时文件与缓存",
-    enNote: "Baidu Netdisk transfer caches and offline data",
-  },
-  "com.quark.browser": {
-    zhName: "夸克",
-    enName: "Quark",
-    zhNote: "夸克浏览器与网盘缓存资源",
-    enNote: "Quark browser and cloud drive cache assets",
-  },
-  "com.ss.android.lark": {
-    zhName: "飞书",
-    enName: "Feishu / Lark",
-    zhNote: "飞书文档缓存与聊天媒体资源",
-    enNote: "Feishu / Lark document caches and chat attachments",
-  },
-  "com.alibaba.android.rimet": {
-    zhName: "钉钉",
-    enName: "DingTalk",
-    zhNote: "钉钉工作文件与聊天媒体缓存",
-    enNote: "DingTalk work attachments and chat caches",
-  },
-  "com.netease.cloudmusic": {
-    zhName: "网易云音乐",
-    enName: "NetEase Music",
-    zhNote: "网易云音乐歌曲缓存、歌词与播客",
-    enNote: "NetEase Cloud Music audio caches and lyrics",
-  },
-  "com.tencent.qqmusic": {
-    zhName: "QQ 音乐",
-    enName: "QQ Music",
-    zhNote: "QQ 音乐音频缓存与歌词文件",
-    enNote: "QQ Music song caches and lyrics",
-  },
-  "com.autonavi.minimap": {
-    zhName: "高德地图",
-    enName: "AMap",
-    zhNote: "高德地图离线地图与语音导航包",
-    enNote: "AMap offline maps and navigation voice packs",
-  },
-  "com.xiaomi.bluetooth": {
-    zhName: "小米蓝牙",
-    enName: "Xiaomi BT",
-    zhNote: "小米蓝牙配件弹窗资源、配置与连接日志",
-    enNote: "Xiaomi Bluetooth accessory popup assets, configs, and logs",
-  },
-  "com.milink.service": {
-    zhName: "小米互联",
-    enName: "MiLink",
-    zhNote: "小米妙享 / 投屏 / 跨屏协同服务的运行配置与缓存",
-    enNote: "Xiaomi MiLink casting and cross-device collaboration service cache",
-  },
-  "com.android.soundrecorder": {
-    zhName: "系统录音机",
-    enName: "Recorder",
-    zhNote: "系统录音机保存的录音文件与转写缓存",
-    enNote: "System voice recorder audio files and transcript cache",
-  },
+  "com.tencent.tim": { zhName: "TIM", enName: "TIM" },
+  "com.eg.android.alipaygphone": { zhName: "支付宝", enName: "Alipay" },
+  "com.taobao.taobao": { zhName: "淘宝", enName: "Taobao" },
+  "com.ss.android.ugc.aweme": { zhName: "抖音", enName: "Douyin" },
+  "com.smile.gifmaker": { zhName: "快手", enName: "Kuaishou" },
+  "com.xingin.xhs": { zhName: "小红书", enName: "Xiaohongshu" },
+  "tv.danmaku.bili": { zhName: "哔哩哔哩", enName: "Bilibili" },
+  "com.zhihu.android": { zhName: "知乎", enName: "Zhihu" },
+  "com.sina.weibo": { zhName: "微博", enName: "Weibo" },
+  "com.baidu.netdisk": { zhName: "百度网盘", enName: "Baidu Netdisk" },
+  "com.quark.browser": { zhName: "夸克", enName: "Quark" },
+  "com.ss.android.lark": { zhName: "飞书", enName: "Feishu" },
+  "com.alibaba.android.rimet": { zhName: "钉钉", enName: "DingTalk" },
+  "com.netease.cloudmusic": { zhName: "网易云音乐", enName: "NetEase Music" },
+  "com.tencent.qqmusic": { zhName: "QQ 音乐", enName: "QQ Music" },
+  "com.autonavi.minimap": { zhName: "高德地图", enName: "AMap" },
+  "com.xiaomi.bluetooth": { zhName: "小米蓝牙", enName: "Xiaomi BT" },
+  "com.milink.service": { zhName: "小米互联", enName: "MiLink" },
+  "com.android.soundrecorder": { zhName: "系统录音机", enName: "Recorder" },
   "org.telegram.messenger": {
     zhName: "Telegram",
     enName: "Telegram",
-    zhNote: "Telegram 聊天媒体与下载缓存",
-    enNote: "Telegram chat media and download cache",
+    verifiedNote: {
+      data: {
+        zh: "Telegram 聊天媒体与下载目录",
+        en: "Telegram chat media & downloads",
+      },
+    },
   },
   "com.whatsapp": {
     zhName: "WhatsApp",
     enName: "WhatsApp",
-    zhNote: "WhatsApp 聊天媒体与本地备份",
-    enNote: "WhatsApp chat media and local backups",
+    verifiedNote: {
+      media: {
+        zh: "WhatsApp 聊天媒体与本地备份目录",
+        en: "WhatsApp chat media & local backups",
+      },
+    },
   },
   // --- AOSP & system core apps ---
-  "com.android.browser": {
-    zhName: "系统浏览器",
-    enName: "Browser",
-    zhNote: "系统内置浏览器缓存、书签与下载记录",
-    enNote: "Built-in browser caches, bookmarks, and downloads",
-  },
-  "com.android.calendar": {
-    zhName: "系统日历",
-    enName: "Calendar",
-    zhNote: "系统日历行程缓存与本地附件",
-    enNote: "System calendar caches and local attachments",
-  },
-  "com.android.camera": {
-    zhName: "系统相机",
-    enName: "Camera",
-    zhNote: "系统相机滤镜、水印资源与运行缓存",
-    enNote: "System camera filter packs, watermarks, and cache",
-  },
-  "com.android.contacts": {
-    zhName: "通讯录",
-    enName: "Contacts",
-    zhNote: "系统联系人头像缓存与名片导出临时文件",
-    enNote: "Contacts avatar cache and exported vCard files",
-  },
-  "com.android.deskclock": {
-    zhName: "时钟闹钟",
-    enName: "Clock",
-    zhNote: "时钟、闹钟铃声与计时器资源缓存",
-    enNote: "Clock, alarm sound assets, and timer caches",
-  },
-  "com.android.mms": {
-    zhName: "短信",
-    enName: "Messages",
-    zhNote: "短信、彩信图片附件与卡片资源缓存",
-    enNote: "SMS/MMS attachments and rich-message caches",
-  },
-  "com.android.quicksearchbox": {
-    zhName: "全局搜索",
-    enName: "Search",
-    zhNote: "系统桌面全局搜索索引与热词缓存",
-    enNote: "System global search index and cache",
-  },
-  "com.android.thememanager": {
-    zhName: "个性主题",
-    enName: "Themes",
-    zhNote: "系统主题商店下载的壁纸、图标与字体资源",
-    enNote: "Downloaded themes, wallpapers, icons, and fonts",
-  },
-  "com.android.fileexplorer": {
-    zhName: "文件管理",
-    enName: "File Manager",
-    zhNote: "系统文件管理器缓存、回收站索引与缩略图",
-    enNote: "System file manager cache and thumbnails",
-  },
-  "com.android.providers.downloads": {
-    zhName: "下载管理",
-    enName: "Downloads",
-    zhNote: "系统下载服务临时任务缓存",
-    enNote: "System download manager temporary cache",
-  },
-  "com.android.gallery3d": {
-    zhName: "系统图库",
-    enName: "Gallery",
-    zhNote: "系统图库缩略图与编辑缓存",
-    enNote: "System gallery thumbnails and editor cache",
-  },
-  "com.android.vending": {
-    zhName: "Play 商店",
-    enName: "Play Store",
-    zhNote: "Google Play 商店应用图标与下载缓存",
-    enNote: "Google Play Store metadata and download caches",
-  },
-  "com.android.chrome": {
-    zhName: "Chrome",
-    enName: "Chrome",
-    zhNote: "Chrome 浏览器下载、离线网页与缓存",
-    enNote: "Chrome browser downloads, offline pages, and cache",
-  },
+  "com.android.browser": { zhName: "系统浏览器", enName: "Browser" },
+  "com.android.calendar": { zhName: "系统日历", enName: "Calendar" },
+  "com.android.camera": { zhName: "系统相机", enName: "Camera" },
+  "com.android.contacts": { zhName: "通讯录", enName: "Contacts" },
+  "com.android.deskclock": { zhName: "时钟闹钟", enName: "Clock" },
+  "com.android.mms": { zhName: "短信", enName: "Messages" },
+  "com.android.quicksearchbox": { zhName: "全局搜索", enName: "Search" },
+  "com.android.thememanager": { zhName: "个性主题", enName: "Themes" },
+  "com.android.fileexplorer": { zhName: "文件管理", enName: "File Manager" },
+  "com.android.providers.downloads": { zhName: "下载管理", enName: "Downloads" },
+  "com.android.gallery3d": { zhName: "系统图库", enName: "Gallery" },
+  "com.android.vending": { zhName: "Play 商店", enName: "Play Store" },
+  "com.android.chrome": { zhName: "Chrome", enName: "Chrome" },
   // --- Xiaomi / MIUI / HyperOS apps & services ---
-  "com.miui.gallery": {
-    zhName: "小米相册",
-    enName: "Mi Gallery",
-    zhNote: "小米相册云同步缩略图、魔法消除与剪辑资源",
-    enNote: "Xiaomi Gallery thumbnails, editor assets, and cloud cache",
-  },
-  "com.miui.notes": {
-    zhName: "小米笔记",
-    enName: "Mi Notes",
-    zhNote: "小米笔记图片、思维导图与语音附件缓存",
-    enNote: "Xiaomi Notes images, mind maps, and voice attachments",
-  },
-  "com.miui.video": {
-    zhName: "小米视频",
-    enName: "Mi Video",
-    zhNote: "小米视频播放器缩略图、字幕与离线缓存",
-    enNote: "Xiaomi Video thumbnails, subtitles, and caches",
-  },
-  "com.miui.player": {
-    zhName: "小米音乐",
-    enName: "Mi Music",
-    zhNote: "小米音乐播放缓存、歌词与专辑封面",
-    enNote: "Xiaomi Music audio caches, lyrics, and cover art",
-  },
-  "com.miui.cloudservice": {
-    zhName: "小米云服务",
-    enName: "Xiaomi Cloud",
-    zhNote: "小米云同步状态缓存与云盘临时文件",
-    enNote: "Xiaomi Cloud sync caches and temporary files",
-  },
-  "com.miui.carlink": {
-    zhName: "小米 CarWith",
-    enName: "Mi CarWith",
-    zhNote: "小米车联投屏导航组件配置与运行日志",
-    enNote: "Xiaomi CarWith car connectivity config and logs",
-  },
-  "com.miui.bugreport": {
-    zhName: "用户反馈",
-    enName: "Feedback",
-    zhNote: "小米系统问题反馈日志与截图缓存",
-    enNote: "MIUI feedback reports and diagnostic log bundles",
-  },
-  "com.miui.securitycenter": {
-    zhName: "手机管家",
-    enName: "Security",
-    zhNote: "小米手机管家病毒库、清理规则与加速缓存",
-    enNote: "MIUI Security rules, virus definitions, and cache",
-  },
-  "com.miui.weather2": {
-    zhName: "小米天气",
-    enName: "Mi Weather",
-    zhNote: "小米天气动态背景资源与城市预报缓存",
-    enNote: "Xiaomi Weather background assets and forecast cache",
-  },
-  "com.miui.calculator": {
-    zhName: "小米计算器",
-    enName: "Calculator",
-    zhNote: "小米计算器汇率数据与配置缓存",
-    enNote: "Xiaomi Calculator exchange rates and settings cache",
-  },
-  "com.miui.screenrecorder": {
-    zhName: "屏幕录制",
-    enName: "Recorder",
-    zhNote: "小米录屏工具临时缓存与配置",
-    enNote: "Xiaomi Screen Recorder temporary cache and config",
-  },
-  "com.miui.compass": {
-    zhName: "指南针",
-    enName: "Compass",
-    zhNote: "系统指南针校准与临时日志",
-    enNote: "System Compass calibration and cache",
-  },
-  "com.miui.home": {
-    zhName: "小米桌面",
-    enName: "Mi Launcher",
-    zhNote: "系统桌面布局备份、图标缓存与小部件数据",
-    enNote: "MIUI Launcher layout cache and widget assets",
-  },
-  "com.miui.hybrid": {
-    zhName: "快应用",
-    enName: "Quick Apps",
-    zhNote: "小米快应用服务框架缓存与子包数据",
-    enNote: "MIUI Quick Apps runtime packages and caches",
-  },
-  "com.miui.virtualsim": {
-    zhName: "全球上网",
-    enName: "Mi Roaming",
-    zhNote: "小米全球上网虚拟 SIM 配置与缓存",
-    enNote: "Xiaomi Global Roaming eSIM cache",
-  },
-  "com.mi.health": {
-    zhName: "小米运动健康",
-    enName: "Mi Fitness",
-    zhNote: "小米穿戴手表表盘资源、运动轨迹与健康缓存",
-    enNote: "Mi Fitness watch faces, workout tracks, and health caches",
-  },
-  "com.mfashiongallery.emag": {
-    zhName: "小米画报",
-    enName: "Mi Wallpaper",
-    zhNote: "锁屏画报自动下载的高清壁纸与资讯缓存",
-    enNote: "MIUI Lockscreen Wallpaper Carousel cached images",
-  },
-  "com.duokan.reader": {
-    zhName: "多看阅读",
-    enName: "Duokan",
-    zhNote: "多看阅读电子书文件、字体与阅读笔记缓存",
-    enNote: "Duokan e-books, fonts, and reading caches",
-  },
-  "com.duokan.phone.remotecontroller": {
-    zhName: "万能遥控",
-    enName: "Mi Remote",
-    zhNote: "小米红外万能遥控家电码库与配置缓存",
-    enNote: "Mi Remote IR appliance codebooks and settings",
-  },
-  "com.xiaomi.market": {
-    zhName: "小米应用商店",
-    enName: "GetApps",
-    zhNote: "小米应用商店安装包缓存与图标资源",
-    enNote: "Xiaomi App Store APK caches and icons",
-  },
-  "com.xiaomi.shop": {
-    zhName: "小米商城",
-    enName: "Mi Store",
-    zhNote: "小米商城商品图片与活动页面缓存",
-    enNote: "Xiaomi Store image and page caches",
-  },
-  "com.xiaomi.youpin": {
-    zhName: "小米有品",
-    enName: "Youpin",
-    zhNote: "小米有品电商图片与页面缓存",
-    enNote: "Xiaomi Youpin shopping caches",
-  },
-  "com.xiaomi.mibrain.speech": {
-    zhName: "小爱同学",
-    enName: "XiaoAi",
-    zhNote: "小爱语音助手离线语音包与唤醒缓存",
-    enNote: "XiaoAi voice assistant offline packs and cache",
-  },
-  "com.mipay.wallet": {
-    zhName: "小米钱包",
-    enName: "Mi Wallet",
-    zhNote: "小米钱包交通卡卡面、门禁卡资源与缓存",
-    enNote: "Xiaomi Wallet transit card assets and cache",
-  },
-  "com.baidu.input_mi": {
-    zhName: "百度输入法",
-    enName: "Baidu IME",
-    zhNote: "百度输入法小米版词库、皮肤与语音缓存",
-    enNote: "Baidu IME Xiaomi Edition dictionaries and skins",
-  },
-  "com.iflytek.inputmethod.miui": {
-    zhName: "讯飞输入法",
-    enName: "iFlytek IME",
-    zhNote: "讯飞输入法小米版词库、皮肤与语音模型",
-    enNote: "iFlytek IME Xiaomi Edition dictionaries and voice packs",
-  },
+  "com.miui.gallery": { zhName: "小米相册", enName: "Mi Gallery" },
+  "com.miui.notes": { zhName: "小米笔记", enName: "Mi Notes" },
+  "com.miui.video": { zhName: "小米视频", enName: "Mi Video" },
+  "com.miui.player": { zhName: "小米音乐", enName: "Mi Music" },
+  "com.miui.cloudservice": { zhName: "小米云服务", enName: "Xiaomi Cloud" },
+  "com.miui.carlink": { zhName: "小米 CarWith", enName: "Mi CarWith" },
+  "com.miui.bugreport": { zhName: "用户反馈", enName: "Feedback" },
+  "com.miui.securitycenter": { zhName: "手机管家", enName: "Security" },
+  "com.miui.weather2": { zhName: "小米天气", enName: "Mi Weather" },
+  "com.miui.calculator": { zhName: "小米计算器", enName: "Calculator" },
+  "com.miui.screenrecorder": { zhName: "屏幕录制", enName: "Recorder" },
+  "com.miui.compass": { zhName: "指南针", enName: "Compass" },
+  "com.miui.home": { zhName: "小米桌面", enName: "Mi Launcher" },
+  "com.miui.hybrid": { zhName: "快应用", enName: "Quick Apps" },
+  "com.miui.virtualsim": { zhName: "全球上网", enName: "Mi Roaming" },
+  "com.mi.health": { zhName: "小米运动健康", enName: "Mi Fitness" },
+  "com.mfashiongallery.emag": { zhName: "小米画报", enName: "Mi Wallpaper" },
+  "com.duokan.reader": { zhName: "多看阅读", enName: "Duokan" },
+  "com.duokan.phone.remotecontroller": { zhName: "万能遥控", enName: "Mi Remote" },
+  "com.xiaomi.market": { zhName: "小米应用商店", enName: "GetApps" },
+  "com.xiaomi.shop": { zhName: "小米商城", enName: "Mi Store" },
+  "com.xiaomi.youpin": { zhName: "小米有品", enName: "Youpin" },
+  "com.xiaomi.mibrain.speech": { zhName: "小爱同学", enName: "XiaoAi" },
+  "com.mipay.wallet": { zhName: "小米钱包", enName: "Mi Wallet" },
+  "com.baidu.input_mi": { zhName: "百度输入法", enName: "Baidu IME" },
+  "com.iflytek.inputmethod.miui": { zhName: "讯飞输入法", enName: "iFlytek IME" },
   // --- Telecom, productivity, travel, shopping, entertainment, games ---
-  "com.greenpoint.android.mc10086.activity": {
-    zhName: "中国移动",
-    enName: "China Mobile",
-    zhNote: "中国移动 App 页面缓存、话费账单图片与日志",
-    enNote: "China Mobile client caches and logs",
-  },
-  "com.sinovatech.unicom.ui": {
-    zhName: "中国联通",
-    enName: "China Unicom",
-    zhNote: "中国联通 App 资源与页面缓存",
-    enNote: "China Unicom client assets and caches",
-  },
-  "com.ct.client": {
-    zhName: "中国电信",
-    enName: "China Telecom",
-    zhNote: "中国电信 App 资源与页面缓存",
-    enNote: "China Telecom client assets and caches",
-  },
-  "cn.wps.moffice_eng": {
-    zhName: "WPS Office",
-    enName: "WPS Office",
-    zhNote: "WPS 办公文档缓存、字体包与云文档临时文件",
-    enNote: "WPS Office document caches, fonts, and temp files",
-  },
-  "cn.wps.moffice_eng.xiaomi.lite": {
-    zhName: "WPS 查看器",
-    enName: "WPS Lite",
-    zhNote: "小米内置 WPS 文档查看器缓存与字体资源",
-    enNote: "Xiaomi bundled WPS document viewer cache",
-  },
-  "com.tencent.wework": {
-    zhName: "企业微信",
-    enName: "WeCom",
-    zhNote: "企业微信工作文档、聊天图片与附件缓存",
-    enNote: "WeCom work files, chat images, and attachments",
-  },
-  "com.tencent.wemeet.app": {
-    zhName: "腾讯会议",
-    enName: "VooV Meeting",
-    zhNote: "腾讯会议虚拟背景、会议日志与录制缓存",
-    enNote: "Tencent Meeting backgrounds, logs, and caches",
-  },
-  "com.tencent.mtt": {
-    zhName: "QQ 浏览器",
-    enName: "QQ Browser",
-    zhNote: "QQ 浏览器下载文件、小说缓存与网页资源",
-    enNote: "QQ Browser downloads, e-book caches, and web assets",
-  },
-  "com.ucmobile": {
-    zhName: "UC 浏览器",
-    enName: "UC Browser",
-    zhNote: "UC 浏览器网页缓存、网盘临时文件与视频缓存",
-    enNote: "UC Browser web, cloud drive, and video caches",
-  },
-  "mark.via": {
-    zhName: "Via 浏览器",
-    enName: "Via Browser",
-    zhNote: "Via 浏览器规则配置、书签备份与缓存",
-    enNote: "Via Browser settings, adblock rules, and caches",
-  },
-  "me.ele": {
-    zhName: "饿了么",
-    enName: "Ele.me",
-    zhNote: "饿了么商家图片与页面缓存",
-    enNote: "Ele.me food delivery image and page caches",
-  },
-  "com.sankuai.meituan": {
-    zhName: "美团",
-    enName: "Meituan",
-    zhNote: "美团图文缓存、小程序与定位日志",
-    enNote: "Meituan media caches and mini-program assets",
-  },
-  "com.dianping.v1": {
-    zhName: "大众点评",
-    enName: "Dianping",
-    zhNote: "大众点评门店图片缓存与日志",
-    enNote: "Dianping review photo caches and logs",
-  },
-  "com.jingdong.app.mall": {
-    zhName: "京东",
-    enName: "JD.com",
-    zhNote: "京东商品图片缓存与活动资源包",
-    enNote: "JD.com product image caches and web bundles",
-  },
-  "com.xunmeng.pinduoduo": {
-    zhName: "拼多多",
-    enName: "Pinduoduo",
-    zhNote: "拼多多商品图、直播缓存与热更新包",
-    enNote: "Pinduoduo shopping image and live caches",
-  },
-  "com.taobao.idlefish": {
-    zhName: "闲鱼",
-    enName: "IdleFish",
-    zhNote: "闲鱼宝贝图片与聊天媒体缓存",
-    enNote: "IdleFish marketplace media caches",
-  },
-  "com.qunar": {
-    zhName: "去哪儿旅行",
-    enName: "Qunar",
-    zhNote: "去哪儿机票酒店页面与图片缓存",
-    enNote: "Qunar travel page and image caches",
-  },
-  "ctrip.android.view": {
-    zhName: "携程旅行",
-    enName: "Trip.com",
-    zhNote: "携程行程页面缓存与离线攻略",
-    enNote: "Ctrip / Trip.com travel caches and guides",
-  },
-  "com.sdu.didi.psnger": {
-    zhName: "滴滴出行",
-    enName: "DiDi",
-    zhNote: "滴滴出行地图瓦片与日志缓存",
-    enNote: "DiDi ride-hailing map tiles and logs",
-  },
-  "com.baidu.baidumap": {
-    zhName: "百度地图",
-    enName: "Baidu Map",
-    zhNote: "百度地图离线城市包、语音包与瓦片缓存",
-    enNote: "Baidu Map offline packages and voice assets",
-  },
-  "com.tencent.map": {
-    zhName: "腾讯地图",
-    enName: "Tencent Map",
-    zhNote: "腾讯地图离线数据与导航缓存",
-    enNote: "Tencent Map offline data and navigation cache",
-  },
-  "com.qiyi.video": {
-    zhName: "爱奇艺",
-    enName: "iQIYI",
-    zhNote: "爱奇艺离线缓存剧集、封面与播放日志",
-    enNote: "iQIYI offline videos and playback caches",
-  },
-  "com.youku.phone": {
-    zhName: "优酷",
-    enName: "Youku",
-    zhNote: "优酷离线视频与封面缓存",
-    enNote: "Youku offline videos and image caches",
-  },
-  "com.tencent.qqlive": {
-    zhName: "腾讯视频",
-    enName: "Tencent Video",
-    zhNote: "腾讯视频离线下载剧集、弹幕与缓存",
-    enNote: "Tencent Video offline downloads and caches",
-  },
-  "com.hunantv.imgo.activity": {
-    zhName: "芒果TV",
-    enName: "MangoTV",
-    zhNote: "芒果TV 离线节目与播放缓存",
-    enNote: "MangoTV offline shows and caches",
-  },
-  "com.kugou.android": {
-    zhName: "酷狗音乐",
-    enName: "KuGou Music",
-    zhNote: "酷狗音乐缓存曲目、歌词与音效包",
-    enNote: "KuGou Music audio caches and lyrics",
-  },
-  "com.ximalaya.ting.android": {
-    zhName: "喜马拉雅",
-    enName: "Himalaya",
-    zhNote: "喜马拉雅下载的有声书与播客音频缓存",
-    enNote: "Himalaya downloaded audiobooks and podcasts",
-  },
-  "com.tencent.weread": {
-    zhName: "微信读书",
-    enName: "WeRead",
-    zhNote: "微信读书离线书籍、字体与封面缓存",
-    enNote: "WeRead offline books, fonts, and caches",
-  },
-  "com.dragon.read": {
-    zhName: "番茄小说",
-    enName: "Tomato Novel",
-    zhNote: "番茄免费小说离线章节与听书缓存",
-    enNote: "Tomato Novel offline chapters and audio cache",
-  },
-  "com.eastmoney.android.berlin": {
-    zhName: "东方财富",
-    enName: "EastMoney",
-    zhNote: "东方财富行情数据缓存与研报临时文件",
-    enNote: "EastMoney financial market data and caches",
-  },
-  "com.mihoyo.yuanshen": {
-    zhName: "原神",
-    enName: "Genshin",
-    zhNote: "原神大型游戏资源包与语音包",
-    enNote: "Genshin Impact game resource and voice packs",
-  },
-  "com.tencent.tmgp.sgame": {
-    zhName: "王者荣耀",
-    enName: "Honor of Kings",
-    zhNote: "王者荣耀游戏资源包、回放与皮肤缓存",
-    enNote: "Honor of Kings game assets and replay caches",
-  },
-  "com.tencent.tmgp.pubgmhd": {
-    zhName: "和平精英",
-    enName: "Peacekeeper",
-    zhNote: "和平精英地图扩展包与资源缓存",
-    enNote: "Peacekeeper Elite map packs and game caches",
-  },
-  "com.google.android.youtube": {
-    zhName: "YouTube",
-    enName: "YouTube",
-    zhNote: "YouTube 离线视频与缩略图缓存",
-    enNote: "YouTube offline videos and thumbnail caches",
-  },
-  "com.spotify.music": {
-    zhName: "Spotify",
-    enName: "Spotify",
-    zhNote: "Spotify 离线音乐与播客缓存",
-    enNote: "Spotify offline music and podcast caches",
-  },
-  "com.netflix.mediaclient": {
-    zhName: "Netflix",
-    enName: "Netflix",
-    zhNote: "Netflix 离线剧集与封面缓存",
-    enNote: "Netflix offline episodes and cover caches",
-  },
-  "com.twitter.android": {
-    zhName: "X / Twitter",
-    enName: "X",
-    zhNote: "X (Twitter) 图片视频缓存与草稿",
-    enNote: "X (Twitter) media caches and drafts",
-  },
-  "com.instagram.android": {
-    zhName: "Instagram",
-    enName: "Instagram",
-    zhNote: "Instagram 图片、Reels 缓存与草稿",
-    enNote: "Instagram photo, Reels, and draft caches",
-  },
+  "com.greenpoint.android.mc10086.activity": { zhName: "中国移动", enName: "China Mobile" },
+  "com.sinovatech.unicom.ui": { zhName: "中国联通", enName: "China Unicom" },
+  "com.ct.client": { zhName: "中国电信", enName: "China Telecom" },
+  "cn.wps.moffice_eng": { zhName: "WPS Office", enName: "WPS Office" },
+  "cn.wps.moffice_eng.xiaomi.lite": { zhName: "WPS 查看器", enName: "WPS Lite" },
+  "com.tencent.wework": { zhName: "企业微信", enName: "WeCom" },
+  "com.tencent.wemeet.app": { zhName: "腾讯会议", enName: "VooV Meeting" },
+  "com.tencent.mtt": { zhName: "QQ 浏览器", enName: "QQ Browser" },
+  "com.ucmobile": { zhName: "UC 浏览器", enName: "UC Browser" },
+  "mark.via": { zhName: "Via 浏览器", enName: "Via Browser" },
+  "me.ele": { zhName: "饿了么", enName: "Ele.me" },
+  "com.sankuai.meituan": { zhName: "美团", enName: "Meituan" },
+  "com.dianping.v1": { zhName: "大众点评", enName: "Dianping" },
+  "com.jingdong.app.mall": { zhName: "京东", enName: "JD.com" },
+  "com.xunmeng.pinduoduo": { zhName: "拼多多", enName: "Pinduoduo" },
+  "com.taobao.idlefish": { zhName: "闲鱼", enName: "IdleFish" },
+  "com.qunar": { zhName: "去哪儿旅行", enName: "Qunar" },
+  "ctrip.android.view": { zhName: "携程旅行", enName: "Trip.com" },
+  "com.sdu.didi.psnger": { zhName: "滴滴出行", enName: "DiDi" },
+  "com.baidu.baidumap": { zhName: "百度地图", enName: "Baidu Map" },
+  "com.tencent.map": { zhName: "腾讯地图", enName: "Tencent Map" },
+  "com.qiyi.video": { zhName: "爱奇艺", enName: "iQIYI" },
+  "com.youku.phone": { zhName: "优酷", enName: "Youku" },
+  "com.tencent.qqlive": { zhName: "腾讯视频", enName: "Tencent Video" },
+  "com.hunantv.imgo.activity": { zhName: "芒果TV", enName: "MangoTV" },
+  "com.kugou.android": { zhName: "酷狗音乐", enName: "KuGou Music" },
+  "com.ximalaya.ting.android": { zhName: "喜马拉雅", enName: "Himalaya" },
+  "com.tencent.weread": { zhName: "微信读书", enName: "WeRead" },
+  "com.dragon.read": { zhName: "番茄小说", enName: "Tomato Novel" },
+  "com.eastmoney.android.berlin": { zhName: "东方财富", enName: "EastMoney" },
+  "com.mihoyo.yuanshen": { zhName: "原神", enName: "Genshin" },
+  "com.tencent.tmgp.sgame": { zhName: "王者荣耀", enName: "Honor of Kings" },
+  "com.tencent.tmgp.pubgmhd": { zhName: "和平精英", enName: "Peacekeeper" },
+  "com.google.android.youtube": { zhName: "YouTube", enName: "YouTube" },
+  "com.spotify.music": { zhName: "Spotify", enName: "Spotify" },
+  "com.netflix.mediaclient": { zhName: "Netflix", enName: "Netflix" },
+  "com.twitter.android": { zhName: "X / Twitter", enName: "X" },
+  "com.instagram.android": { zhName: "Instagram", enName: "Instagram" },
 };
+
+function describePackageLocation(
+  location: PackageLocation,
+  locale: Locale,
+): { short: string; full: string } {
+  if (locale === "zh-CN") {
+    switch (location) {
+      case "data":
+        return { short: "外部数据", full: "应用外部数据目录（files / cache）" };
+      case "obb":
+        return { short: "扩展包 (.obb)", full: "应用扩展数据包目录 (.obb)" };
+      case "media":
+        return { short: "共享媒体", full: "应用共享媒体目录" };
+      case "root":
+        return { short: "应用目录", full: "应用在存储根目录创建的目录" };
+    }
+  }
+  switch (location) {
+    case "data":
+      return { short: "External data", full: "App external data folder (files / cache)" };
+    case "obb":
+      return { short: "OBB pack", full: "App expansion pack folder (.obb)" };
+    case "media":
+      return { short: "Shared media", full: "App shared media folder" };
+    case "root":
+      return { short: "App folder", full: "Folder created at storage root by this app" };
+  }
+}
 
 function pickLocale(tip: BilingualTip, locale: Locale): DirectoryTip {
   return locale === "zh-CN"
@@ -1540,7 +1117,7 @@ function pickLocale(tip: BilingualTip, locale: Locale): DirectoryTip {
 
 function lookupPackageTip(
   pkgName: string,
-  location: "root" | "sandbox",
+  location: PackageLocation,
   locale: Locale,
   devicePackages?: ReadonlyMap<string, DevicePackageHint>,
 ): DirectoryTip | null {
@@ -1549,49 +1126,59 @@ function lookupPackageTip(
   const hasDeviceIndex = Boolean(devicePackages && devicePackages.size > 0);
   const isUninstalled = hasDeviceIndex && !livePkg;
   const known = KNOWN_APP_PACKAGES[pkgLower];
+  const loc = describePackageLocation(location, locale);
 
   if (known) {
+    const verified = known.verifiedNote?.[location];
+    const shortDesc = verified ? (locale === "zh-CN" ? verified.zh : verified.en) : loc.short;
+    const fullDesc = verified ? (locale === "zh-CN" ? verified.zh : verified.en) : loc.full;
     if (locale === "zh-CN") {
-      const statusSuffix = isUninstalled ? "（当前未安装，可能为残留）" : "";
+      const statusSuffix = isUninstalled ? "（当前未安装）" : "";
+      const verifiedState = livePkg
+        ? "，已从当前设备确认安装"
+        : isUninstalled
+          ? "；当前手机未安装该应用，可能为卸载残留"
+          : "";
       return {
         tag: isUninstalled ? `${known.zhName} · 残留` : known.zhName,
         tone: isUninstalled ? "cache" : "ecosystem",
-        short: `${known.zhNote}${statusSuffix}`,
-        detail:
-          location === "sandbox"
-            ? `${known.zhName} (${pkgName}) 的应用外部数据目录：${known.zhNote}${statusSuffix}。`
-            : `${known.zhName} (${pkgName}) 在存储根目录创建的目录：${known.zhNote}${statusSuffix}。`,
+        short: `${shortDesc}${statusSuffix}`,
+        detail: `${known.zhName} (${pkgName})：${fullDesc}${verifiedState}。`,
       };
     }
-    const statusSuffix = isUninstalled ? " (uninstalled remnant)" : "";
+    const statusSuffix = isUninstalled ? " (uninstalled)" : "";
+    const verifiedState = livePkg
+      ? " (verified installed on device)"
+      : isUninstalled
+        ? ". Not currently installed on this phone (likely leftover)"
+        : "";
     return {
       tag: isUninstalled ? `${known.enName} · Leftover` : known.enName,
       tone: isUninstalled ? "cache" : "ecosystem",
-      short: `${known.enNote}${statusSuffix}`,
-      detail:
-        location === "sandbox"
-          ? `External app data for ${known.enName} (${pkgName}): ${known.enNote}${statusSuffix}.`
-          : `Storage-root folder created by ${known.enName} (${pkgName}): ${known.enNote}${statusSuffix}.`,
+      short: `${shortDesc}${statusSuffix}`,
+      detail: `${known.enName} (${pkgName}): ${fullDesc}${verifiedState}.`,
     };
   }
 
   if (livePkg) {
     const apkHint = livePkg.apk_hint;
     if (locale === "zh-CN") {
-      const kindText = livePkg.is_third_party ? "已安装第三方应用" : "已安装系统组件";
+      const kindShort = livePkg.is_third_party ? "第三方应用" : "系统组件";
+      const kindFull = livePkg.is_third_party ? "已安装第三方应用" : "已安装系统组件";
       return {
         tag: apkHint ?? (livePkg.is_third_party ? "已安装应用" : "系统组件"),
         tone: "ecosystem",
-        short: apkHint ? `${kindText} · ${apkHint}` : `${kindText}外部数据`,
-        detail: `已从当前手机包管理器识别：${pkgName}（${kindText}${apkHint ? `，APK: ${apkHint}` : ""}）。`,
+        short: apkHint ? `${kindShort} · ${loc.short}` : loc.short,
+        detail: `已从当前手机包管理器识别：${pkgName}（${kindFull}${apkHint ? `，APK: ${apkHint}` : ""}），位于${loc.full}。`,
       };
     }
-    const kindText = livePkg.is_third_party ? "Installed user app" : "Installed system app";
+    const kindShort = livePkg.is_third_party ? "User app" : "System app";
+    const kindFull = livePkg.is_third_party ? "Installed user app" : "Installed system app";
     return {
       tag: apkHint ?? (livePkg.is_third_party ? "Installed App" : "System App"),
       tone: "ecosystem",
-      short: apkHint ? `${kindText} · ${apkHint}` : `${kindText} external data`,
-      detail: `Matched on connected device via PackageManager: ${pkgName} (${kindText}${apkHint ? `, APK: ${apkHint}` : ""}).`,
+      short: apkHint ? `${kindShort} · ${loc.short}` : loc.short,
+      detail: `Matched on connected device via PackageManager: ${pkgName} (${kindFull}${apkHint ? `, APK: ${apkHint}` : ""}) in ${loc.full}.`,
     };
   }
 
@@ -1601,34 +1188,44 @@ function lookupPackageTip(
         ? {
             tag: "卸载残留",
             tone: "cache",
-            short: "当前手机未安装此包名，可能为卸载残留",
-            detail: `包名 ${pkgName} 不在当前手机已安装应用列表中，可能是此前卸载应用留下的残留目录。`,
+            short: `${loc.short}（当前未安装）`,
+            detail: `包名 ${pkgName} 不在当前手机已安装应用列表中，位于${loc.full}，可能是此前卸载应用留下的残留目录。`,
           }
         : {
             tag: "Leftover",
             tone: "cache",
-            short: "Package not installed on device (likely remnant)",
-            detail: `Package ${pkgName} is not currently installed on this phone and may be a leftover folder.`,
+            short: `${loc.short} (uninstalled)`,
+            detail: `Package ${pkgName} is not currently installed on this phone (${loc.full}) and may be a leftover folder.`,
           };
     }
+    const fallbackTag =
+      locale === "zh-CN"
+        ? location === "obb"
+          ? "扩展包"
+          : location === "media"
+            ? "应用媒体"
+            : location === "data"
+              ? "应用数据"
+              : "应用目录"
+        : location === "obb"
+          ? "OBB Pack"
+          : location === "media"
+            ? "App Media"
+            : location === "data"
+              ? "App Data"
+              : "App Folder";
     return locale === "zh-CN"
       ? {
-          tag: location === "sandbox" ? "应用数据" : "应用配置",
+          tag: fallbackTag,
           tone: "ecosystem",
-          short: location === "sandbox" ? "第三方应用外部数据" : "应用配置 / 缓存目录",
-          detail:
-            location === "sandbox"
-              ? `应用包名 ${pkgName} 的外部沙盒数据与缓存目录。`
-              : `由包名 ${pkgName} 在存储根目录创建的独立配置或缓存目录。`,
+          short: loc.short,
+          detail: `应用包名 ${pkgName} 的${loc.full}。`,
         }
       : {
-          tag: location === "sandbox" ? "App Data" : "App Config",
+          tag: fallbackTag,
           tone: "ecosystem",
-          short: location === "sandbox" ? "App external data" : "App config / cache folder",
-          detail:
-            location === "sandbox"
-              ? `External sandbox data and cache directory for package ${pkgName}.`
-              : `Folder created at storage root by package ${pkgName} for app config or cache.`,
+          short: loc.short,
+          detail: `${loc.full} for package ${pkgName}.`,
         };
   }
   return null;
@@ -1636,7 +1233,8 @@ function lookupPackageTip(
 
 /**
  * Returns a curated purpose tip and short semantic badge for well-known Android root (`/`)
- * partitions, user-storage directories, and `Android/data` / `Android/obb` app package folders.
+ * partitions, user-storage directories, and `Android/data` / `Android/obb` / `Android/media`
+ * app package folders.
  */
 export function getAndroidDirectoryTip(
   remotePath: string,
@@ -1679,9 +1277,10 @@ export function getAndroidDirectoryTip(
     }
 
     // Recognize app package directories inside `Android/data/<pkg>`, `Android/obb/<pkg>`, `Android/media/<pkg>`.
-    const sandboxPkgMatch = /^android\/(?:data|obb|media)\/([^/]+)$/.exec(relLower);
-    if (sandboxPkgMatch?.[1]) {
-      const pkgTip = lookupPackageTip(entryName, "sandbox", locale, devicePackages);
+    const sandboxPkgMatch = /^android\/(data|obb|media)\/([^/]+)$/.exec(relLower);
+    if (sandboxPkgMatch?.[1] && sandboxPkgMatch[2]) {
+      const bucket = sandboxPkgMatch[1] as "data" | "obb" | "media";
+      const pkgTip = lookupPackageTip(entryName, bucket, locale, devicePackages);
       if (pkgTip) {
         return pkgTip;
       }
