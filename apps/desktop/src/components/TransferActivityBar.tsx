@@ -471,6 +471,15 @@ export function TransferActivityBar({
     (q) => q.status !== "pending" && q.status !== "scanning",
   ).length;
 
+  // During concurrent scan-while-transfer, track the real transferred-vs-discovered byte ratio
+  // for visual bar movement while keeping the numeric `%` hidden until total size is finalized.
+  const streamingPercent =
+    displayTotalBytes > 0
+      ? Math.min(96, Math.round((completedBytes / displayTotalBytes) * 100))
+      : displayTotalFiles > 0
+        ? Math.min(96, Math.round((completedFiles / displayTotalFiles) * 100))
+        : 0;
+
   // Never display a backwards-jumping global percentage while background scanning is still adding
   // newly discovered folders; once `scanningActive` is false, lock onto exact byte ratio.
   let globalPercent: number | null = null;
@@ -828,7 +837,10 @@ export function TransferActivityBar({
               }}
             />
           ) : session.status === "running" ? (
-            <div className="scanning-bar-calm h-full w-full rounded-full" />
+            <div
+              className="progress-bar-streaming h-full rounded-full transition-all duration-500"
+              style={{ width: `${Math.max(streamingPercent, 3)}%` }}
+            />
           ) : (
             <div
               className={`h-full w-full opacity-40 ${

@@ -67,19 +67,29 @@ body,
   font-variant-numeric: tabular-nums;
 }
 
-@keyframes droidark-calm-breathe {
-  0%,
-  100% {
-    opacity: 0.14;
+@keyframes droidark-stripe-drift {
+  0% {
+    background-position: 0 0;
   }
-  50% {
-    opacity: 0.28;
+  100% {
+    background-position: 24px 0;
   }
 }
 
-.scanning-bar-calm {
+.progress-bar-streaming {
   background-color: var(--accent);
-  animation: droidark-calm-breathe 3.2s ease-in-out infinite;
+  background-image: linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.18) 25%,
+    transparent 25%,
+    transparent 50%,
+    rgba(255, 255, 255, 0.18) 50%,
+    rgba(255, 255, 255, 0.18) 75%,
+    transparent 75%,
+    transparent
+  );
+  background-size: 24px 24px;
+  animation: droidark-stripe-drift 2.2s linear infinite;
 }
 
 ::-webkit-scrollbar {
