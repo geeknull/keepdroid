@@ -12,23 +12,27 @@ export function tagToneBadgeStyle(tone: DirectoryTagTone): {
   style?: CSSProperties;
 } {
   switch (tone) {
-    case "media":
+    // Tier 1: High-value personal assets (sky blue, ~200deg)
+    case "personal":
       return {
-        className: "bg-sky-500/12 text-sky-600 dark:text-sky-400",
+        className: "bg-sky-500/14 text-sky-600 dark:text-sky-400",
       };
-    case "app":
+    // Tier 2: App data, OEM services, and OS partitions (violet, ~265deg, 65deg apart from sky)
+    case "ecosystem":
       return {
-        className: "bg-indigo-500/12 text-indigo-600 dark:text-indigo-400",
+        className: "bg-violet-500/14 text-violet-600 dark:text-violet-300",
       };
-    case "system":
-      return {
-        className: "bg-violet-500/12 text-violet-600 dark:text-violet-400",
-      };
+    // Tier 3b: Disposable caches & crash logs (low-emphasis dashed outline)
     case "cache":
       return {
-        className: "bg-zinc-500/12 text-zinc-500 dark:text-zinc-400",
+        className: "border border-dashed opacity-80",
+        style: {
+          borderColor: "var(--border-strong)",
+          color: "var(--text-muted)",
+        },
       };
-    case "neutral":
+    // Tier 3a: AOSP pre-created auxiliary folders & unclassified user dirs (calm monochrome)
+    case "muted":
     default:
       return {
         className: "",
@@ -70,7 +74,7 @@ export function DirectoryBadgeTip({
   const fallback = !tip && allowGenericFallback ? getQueueItemBadge(remotePath, entryName, locale) : null;
 
   const tag = tip?.tag ?? fallback?.tag ?? null;
-  const tone: DirectoryTagTone = tip?.tone ?? fallback?.tone ?? "neutral";
+  const tone: DirectoryTagTone = tip?.tone ?? fallback?.tone ?? "muted";
   const detail = tip?.detail ?? fallback?.detail ?? undefined;
   const short = tip?.short ?? null;
 
