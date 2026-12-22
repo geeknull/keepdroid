@@ -1125,15 +1125,23 @@ function lookupPackageTip(
   const livePkg = devicePackages?.get(pkgLower);
   const hasDeviceIndex = Boolean(devicePackages && devicePackages.size > 0);
   const isUninstalled = hasDeviceIndex && !livePkg;
+  const isInsideBucket = location !== "root";
   const known = KNOWN_APP_PACKAGES[pkgLower];
   const loc = describePackageLocation(location, locale);
 
   if (known) {
     const verified = known.verifiedNote?.[location];
-    const shortDesc = verified ? (locale === "zh-CN" ? verified.zh : verified.en) : loc.short;
     const fullDesc = verified ? (locale === "zh-CN" ? verified.zh : verified.en) : loc.full;
     if (locale === "zh-CN") {
-      const statusSuffix = isUninstalled ? "（当前未安装）" : "";
+      // Inside `Android/data|obb|media`, the breadcrumb already states the bucket; keep inline
+      // text only for verified high-value notes or uninstalled remnants (full text stays in tooltip).
+      const inlineShort = verified
+        ? `${verified.zh}${isUninstalled ? "（当前未安装）" : ""}`
+        : isUninstalled
+          ? "当前未安装，可能为残留"
+          : isInsideBucket
+            ? ""
+            : loc.short;
       const verifiedState = livePkg
         ? "，已从当前设备确认安装"
         : isUninstalled
@@ -1142,11 +1150,17 @@ function lookupPackageTip(
       return {
         tag: isUninstalled ? `${known.zhName} · 残留` : known.zhName,
         tone: isUninstalled ? "cache" : "ecosystem",
-        short: `${shortDesc}${statusSuffix}`,
+        short: inlineShort,
         detail: `${known.zhName} (${pkgName})：${fullDesc}${verifiedState}。`,
       };
     }
-    const statusSuffix = isUninstalled ? " (uninstalled)" : "";
+    const inlineShort = verified
+      ? `${verified.en}${isUninstalled ? " (uninstalled)" : ""}`
+      : isUninstalled
+        ? "Not installed (likely leftover)"
+        : isInsideBucket
+          ? ""
+          : loc.short;
     const verifiedState = livePkg
       ? " (verified installed on device)"
       : isUninstalled
@@ -1155,7 +1169,7 @@ function lookupPackageTip(
     return {
       tag: isUninstalled ? `${known.enName} · Leftover` : known.enName,
       tone: isUninstalled ? "cache" : "ecosystem",
-      short: `${shortDesc}${statusSuffix}`,
+      short: inlineShort,
       detail: `${known.enName} (${pkgName}): ${fullDesc}${verifiedState}.`,
     };
   }
@@ -1165,19 +1179,33 @@ function lookupPackageTip(
     if (locale === "zh-CN") {
       const kindShort = livePkg.is_third_party ? "第三方应用" : "系统组件";
       const kindFull = livePkg.is_third_party ? "已安装第三方应用" : "已安装系统组件";
+      const inlineShort = isInsideBucket
+        ? apkHint
+          ? kindShort
+          : ""
+        : apkHint
+          ? `${kindShort} · ${loc.short}`
+          : loc.short;
       return {
         tag: apkHint ?? (livePkg.is_third_party ? "已安装应用" : "系统组件"),
         tone: "ecosystem",
-        short: apkHint ? `${kindShort} · ${loc.short}` : loc.short,
+        short: inlineShort,
         detail: `已从当前手机包管理器识别：${pkgName}（${kindFull}${apkHint ? `，APK: ${apkHint}` : ""}），位于${loc.full}。`,
       };
     }
     const kindShort = livePkg.is_third_party ? "User app" : "System app";
     const kindFull = livePkg.is_third_party ? "Installed user app" : "Installed system app";
+    const inlineShort = isInsideBucket
+      ? apkHint
+        ? kindShort
+        : ""
+      : apkHint
+        ? `${kindShort} · ${loc.short}`
+        : loc.short;
     return {
       tag: apkHint ?? (livePkg.is_third_party ? "Installed App" : "System App"),
       tone: "ecosystem",
-      short: apkHint ? `${kindShort} · ${loc.short}` : loc.short,
+      short: inlineShort,
       detail: `Matched on connected device via PackageManager: ${pkgName} (${kindFull}${apkHint ? `, APK: ${apkHint}` : ""}) in ${loc.full}.`,
     };
   }
@@ -1188,13 +1216,13 @@ function lookupPackageTip(
         ? {
             tag: "卸载残留",
             tone: "cache",
-            short: `${loc.short}（当前未安装）`,
+            short: "当前未安装，可能为残留",
             detail: `包名 ${pkgName} 不在当前手机已安装应用列表中，位于${loc.full}，可能是此前卸载应用留下的残留目录。`,
           }
         : {
             tag: "Leftover",
             tone: "cache",
-            short: `${loc.short} (uninstalled)`,
+            short: "Not installed (likely leftover)",
             detail: `Package ${pkgName} is not currently installed on this phone (${loc.full}) and may be a leftover folder.`,
           };
     }
@@ -1218,13 +1246,13 @@ function lookupPackageTip(
       ? {
           tag: fallbackTag,
           tone: "ecosystem",
-          short: loc.short,
+          short: isInsideBucket ? "" : loc.short,
           detail: `应用包名 ${pkgName} 的${loc.full}。`,
         }
       : {
           tag: fallbackTag,
           tone: "ecosystem",
-          short: loc.short,
+          short: isInsideBucket ? "" : loc.short,
           detail: `${loc.full} for package ${pkgName}.`,
         };
   }
