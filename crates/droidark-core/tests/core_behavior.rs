@@ -886,9 +886,15 @@ symbolic link|15|1700000003|/sdcard
     assert!(plan.prune_paths.iter().any(|p| p.as_str() == "/proc"));
     assert!(plan.prune_paths.iter().any(|p| p.as_str() == "/mnt/user"));
 
-    let zh_urls = resolve_download_urls(&DownloadChannel::Auto, Locale::ZhCn);
-    assert!(zh_urls[0].url.contains("googledownloads.cn"));
-    assert!(zh_urls[1].url.contains("mirrors.cloud.tencent.com"));
+    let zh_auto_urls = resolve_download_urls(&DownloadChannel::Auto, Locale::ZhCn);
+    assert!(zh_auto_urls[0].url.contains("dl.google.com"));
+    assert!(zh_auto_urls[1].url.contains("googledownloads.cn"));
+    assert!(zh_auto_urls[2].url.contains("mirrors.cloud.tencent.com"));
+
+    let zh_china_urls = resolve_download_urls(&DownloadChannel::ChinaFast, Locale::ZhCn);
+    assert!(zh_china_urls[0].url.contains("googledownloads.cn"));
+    assert!(zh_china_urls[1].url.contains("mirrors.cloud.tencent.com"));
+    assert!(zh_china_urls[2].url.contains("dl.google.com"));
 
     let en_urls = resolve_download_urls(&DownloadChannel::GlobalOfficial, Locale::EnUs);
     assert!(en_urls[0].url.contains("dl.google.com"));

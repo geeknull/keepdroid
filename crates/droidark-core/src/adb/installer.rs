@@ -55,43 +55,46 @@ pub fn platform_tools_archive_name() -> &'static str {
 /// Resolves ordered download candidate URLs for the requested channel and locale.
 pub fn resolve_download_urls(channel: &DownloadChannel, locale: Locale) -> Vec<DownloadSourceInfo> {
     let archive = platform_tools_archive_name();
+    let global_official = DownloadSourceInfo {
+        label: locale
+            .pick(
+                "Google Global Official (dl.google.com)",
+                "Google 全球官方源 (dl.google.com)",
+            )
+            .to_string(),
+        url: format!("{GLOBAL_BASE}/{archive}"),
+    };
+    let china_cdn = DownloadSourceInfo {
+        label: locale
+            .pick(
+                "Google China Official CDN (googledownloads.cn)",
+                "Google 官方大陆直连 (googledownloads.cn)",
+            )
+            .to_string(),
+        url: format!("{CHINA_OFFICIAL_CDN_BASE}/{archive}"),
+    };
+    let tencent_mirror = DownloadSourceInfo {
+        label: locale
+            .pick(
+                "Tencent Cloud Open-Source Mirror",
+                "腾讯云开源镜像 (mirrors.cloud.tencent.com)",
+            )
+            .to_string(),
+        url: format!("{CHINA_TENCENT_MIRROR_BASE}/{archive}"),
+    };
+
     match channel {
         DownloadChannel::CustomUrl { url } => vec![DownloadSourceInfo {
-            label: "Custom URL".to_string(),
+            label: locale.pick("Custom URL", "自定义地址").to_string(),
             url: url.trim().to_string(),
         }],
-        DownloadChannel::GlobalOfficial => vec![DownloadSourceInfo {
-            label: "Google Official (dl.google.com)".to_string(),
-            url: format!("{GLOBAL_BASE}/{archive}"),
-        }],
-        DownloadChannel::ChinaFast => vec![
-            DownloadSourceInfo {
-                label: "Google China Official CDN (googledownloads.cn)".to_string(),
-                url: format!("{CHINA_OFFICIAL_CDN_BASE}/{archive}"),
-            },
-            DownloadSourceInfo {
-                label: "Tencent Cloud Open-Source Mirror".to_string(),
-                url: format!("{CHINA_TENCENT_MIRROR_BASE}/{archive}"),
-            },
-            DownloadSourceInfo {
-                label: "Google Official Fallback (dl.google.com)".to_string(),
-                url: format!("{GLOBAL_BASE}/{archive}"),
-            },
-        ],
+        DownloadChannel::GlobalOfficial => vec![global_official],
+        DownloadChannel::ChinaFast => vec![china_cdn, tencent_mirror, global_official],
         DownloadChannel::Auto => {
             if locale.is_zh() {
-                resolve_download_urls(&DownloadChannel::ChinaFast, locale)
+                vec![global_official, china_cdn, tencent_mirror]
             } else {
-                vec![
-                    DownloadSourceInfo {
-                        label: "Google Official (dl.google.com)".to_string(),
-                        url: format!("{GLOBAL_BASE}/{archive}"),
-                    },
-                    DownloadSourceInfo {
-                        label: "Google China CDN Fallback (googledownloads.cn)".to_string(),
-                        url: format!("{CHINA_OFFICIAL_CDN_BASE}/{archive}"),
-                    },
-                ]
+                vec![global_official, china_cdn]
             }
         }
     }
@@ -113,8 +116,9 @@ pub async fn install_platform_tools(
         });
     }
 
+    // Keep connect timeout short so unreachable global endpoints fail over quickly to regional mirrors.
     let mut builder = reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(15))
+        .connect_timeout(Duration::from_secs(5))
         .read_timeout(Duration::from_secs(60))
         .user_agent("DroidArk/0.1");
 
