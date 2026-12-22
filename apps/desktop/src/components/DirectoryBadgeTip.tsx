@@ -12,15 +12,15 @@ export function tagToneBadgeStyle(tone: DirectoryTagTone): {
   style?: CSSProperties;
 } {
   switch (tone) {
-    // Tier 1: High-value personal assets (sky blue, ~200deg)
+    // Tier 1: High-value personal assets (crisp sky blue, WCAG AA+ in both light & dark)
     case "personal":
       return {
-        className: "bg-sky-500/14 text-sky-600 dark:text-sky-400",
+        className: "bg-sky-500/12 text-sky-700 dark:bg-sky-400/16 dark:text-sky-300",
       };
-    // Tier 2: App data, OEM services, and OS partitions (violet, ~265deg, 65deg apart from sky)
+    // Tier 2: App data, OEM services, and OS partitions (soft high-contrast violet)
     case "ecosystem":
       return {
-        className: "bg-violet-500/14 text-violet-600 dark:text-violet-300",
+        className: "bg-violet-500/12 text-violet-700 dark:bg-violet-400/16 dark:text-violet-300",
       };
     // Tier 3b: Disposable caches & crash logs (low-emphasis dashed outline)
     case "cache":
