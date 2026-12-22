@@ -100,6 +100,17 @@ pub trait DeviceBackend: Send + Sync {
         cancel: &CancelToken,
     ) -> CoreResult<DirListing>;
 
+    /// Fast shallow directory listing for backup error isolation that skips per-child
+    /// accessibility (`[ -r ] && [ -x ]`) and symlink-target shell probes.
+    async fn list_dir_shallow(
+        &self,
+        serial: &DeviceSerial,
+        path: &RemotePath,
+        cancel: &CancelToken,
+    ) -> CoreResult<DirListing> {
+        self.list_dir(serial, path, cancel).await
+    }
+
     /// Scans a remote subtree, pruning `prune_paths`, recording symlinks without following them,
     /// and capturing unreadable paths instead of aborting.
     async fn scan_tree(
@@ -698,6 +709,8 @@ impl DeviceBackend for FakeDeviceBackend {
         }
 
         std::fs::create_dir_all(local_dir)?;
+        let mut cumulative_bytes = 0u64;
+        let mut cumulative_files = 0u64;
         for (path, node) in &guard.nodes {
             if !path.starts_with_path(remote_dir)
                 || path == remote_dir
@@ -727,11 +740,13 @@ impl DeviceBackend for FakeDeviceBackend {
                     let mut f = std::fs::File::create(&host_target)?;
                     std::io::Write::write_all(&mut f, bytes)?;
                     set_host_mtime(&f, *mtime_secs);
+                    cumulative_files += 1;
+                    cumulative_bytes = cumulative_bytes.saturating_add(bytes.len() as u64);
                     on_tick(TransferProgressTick {
                         item: path.to_string(),
-                        percent: Some(100),
-                        bytes_transferred: Some(bytes.len() as u64),
-                        files_transferred: Some(1),
+                        percent: None,
+                        bytes_transferred: Some(cumulative_bytes),
+                        files_transferred: Some(cumulative_files),
                     });
                 }
                 FakeFsNode::Symlink { .. } => {}

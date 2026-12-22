@@ -1,9 +1,9 @@
 //! Production ADB CLI backend wrapping child processes with cooperative cancellation.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use async_trait::async_trait;
 use tokio::io::AsyncReadExt;
@@ -24,16 +24,31 @@ use crate::types::{
 /// Maximum number of paths passed to a single `xargs` batch to stay safely below Android `ARG_MAX`.
 const XARGS_BATCH_SIZE: usize = 128;
 
+/// Default watchdog timeout for an `adb pull` process that produces neither stdout activity nor
+/// any local disk byte/file/mtime progress. Exceeding this kills the wedged `adb` child cleanly
+/// so the backup engine can isolate and continue rather than hanging indefinitely.
+const DEFAULT_PULL_STALL_TIMEOUT: Duration = Duration::from_secs(120);
+
 /// Production [`DeviceBackend`] driving the host `adb` binary over USB and Wireless TCP.
 #[derive(Clone, Debug)]
 pub struct AdbCliBackend {
     adb_path: PathBuf,
+    pull_stall_timeout: Duration,
 }
 
 impl AdbCliBackend {
     /// Creates a new backend bound to a validated `adb` executable path.
     pub fn new(adb_path: PathBuf) -> Self {
-        Self { adb_path }
+        Self {
+            adb_path,
+            pull_stall_timeout: DEFAULT_PULL_STALL_TIMEOUT,
+        }
+    }
+
+    /// Overrides the `adb pull` stall watchdog timeout (primarily for deterministic tests).
+    pub fn with_pull_stall_timeout(mut self, timeout: Duration) -> Self {
+        self.pull_stall_timeout = timeout;
+        self
     }
 
     /// Returns the configured `adb` executable path.
@@ -173,6 +188,115 @@ impl AdbCliBackend {
             }
         }
         out
+    }
+
+    async fn list_dir_inner(
+        &self,
+        serial: &DeviceSerial,
+        path: &RemotePath,
+        probe_metadata: bool,
+        cancel: &CancelToken,
+    ) -> CoreResult<DirListing> {
+        let escaped = shell_escape(path.as_str());
+        // Pipe NUL-delimited entries to chunked `stat` so directories with thousands of entries
+        // never trip Android ARG_MAX limits.
+        let script = format!(
+            "find {escaped} -mindepth 1 -maxdepth 1 -print0 | xargs -0 -n {XARGS_BATCH_SIZE} stat -c '%A|%F|%s|%Y|%n'"
+        );
+        let res = self.run_shell(serial, &script, cancel).await?;
+        let stdout = String::from_utf8_lossy(&res.stdout);
+        let stderr = String::from_utf8_lossy(&res.stderr);
+
+        let mut entries = parse_stat_dir_entries(&stdout);
+        let skipped = parse_shell_stderr_skips(&stderr);
+
+        if entries.is_empty() && !res.success {
+            let lower = stderr.to_lowercase();
+            if lower.contains("permission denied") || lower.contains("operation not permitted") {
+                return Err(CoreError::PermissionDenied {
+                    path: path.to_string(),
+                    detail: stderr.trim().to_string(),
+                });
+            }
+            if lower.contains("no such file or directory") {
+                return Err(CoreError::InvalidRemotePath {
+                    input: path.to_string(),
+                    reason: "directory does not exist".to_string(),
+                });
+            }
+        }
+
+        // Surface direct-child entries whose `stat` failed due to SELinux/DAC denial as explicit
+        // inaccessible entries instead of silently dropping them from the directory listing.
+        let mut seen_paths: BTreeSet<RemotePath> = entries.iter().map(|e| e.path.clone()).collect();
+        for skip in &skipped {
+            if skip.path.parent().as_ref() == Some(path) && seen_paths.insert(skip.path.clone()) {
+                let name = skip.path.file_name().to_string();
+                let looks_like_file = name == "init"
+                    || name.ends_with(".rc")
+                    || name.ends_with(".prop")
+                    || name.ends_with(".img")
+                    || name.ends_with(".conf");
+                entries.push(RemoteDirEntry {
+                    name,
+                    path: skip.path.clone(),
+                    kind: if looks_like_file {
+                        RemoteEntryKind::File
+                    } else {
+                        RemoteEntryKind::Directory
+                    },
+                    size_bytes: 0,
+                    mtime_secs: 0,
+                    permissions: None,
+                    symlink_target: None,
+                    accessible: Some(false),
+                });
+            }
+        }
+
+        if probe_metadata {
+            let dir_paths: Vec<RemotePath> = entries
+                .iter()
+                .filter(|e| e.kind == RemoteEntryKind::Directory && e.accessible.is_none())
+                .map(|e| e.path.clone())
+                .collect();
+            if !dir_paths.is_empty() {
+                let access_map = self
+                    .check_dir_accessibility(serial, &dir_paths, cancel)
+                    .await;
+                for entry in &mut entries {
+                    if let Some(&can_access) = access_map.get(&entry.path) {
+                        entry.accessible = Some(can_access);
+                    }
+                }
+            }
+
+            let symlink_paths: Vec<RemotePath> = entries
+                .iter()
+                .filter(|e| e.kind == RemoteEntryKind::Symlink)
+                .map(|e| e.path.clone())
+                .collect();
+            if !symlink_paths.is_empty() {
+                let targets = self
+                    .read_symlink_targets(serial, &symlink_paths, cancel)
+                    .await;
+                for entry in &mut entries {
+                    if let Some(target) = targets.get(&entry.path) {
+                        entry.symlink_target = Some(target.clone());
+                    }
+                }
+            }
+        }
+
+        entries.sort_by(|a, b| {
+            let a_dir = a.kind == RemoteEntryKind::Directory;
+            let b_dir = b.kind == RemoteEntryKind::Directory;
+            b_dir
+                .cmp(&a_dir)
+                .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+        });
+
+        Ok(DirListing { entries, skipped })
     }
 }
 
@@ -595,104 +719,16 @@ impl DeviceBackend for AdbCliBackend {
         path: &RemotePath,
         cancel: &CancelToken,
     ) -> CoreResult<DirListing> {
-        let escaped = shell_escape(path.as_str());
-        // Pipe NUL-delimited entries to chunked `stat` so directories with thousands of entries
-        // never trip Android ARG_MAX limits.
-        let script = format!(
-            "find {escaped} -mindepth 1 -maxdepth 1 -print0 | xargs -0 -n {XARGS_BATCH_SIZE} stat -c '%A|%F|%s|%Y|%n'"
-        );
-        let res = self.run_shell(serial, &script, cancel).await?;
-        let stdout = String::from_utf8_lossy(&res.stdout);
-        let stderr = String::from_utf8_lossy(&res.stderr);
+        self.list_dir_inner(serial, path, true, cancel).await
+    }
 
-        let mut entries = parse_stat_dir_entries(&stdout);
-        let skipped = parse_shell_stderr_skips(&stderr);
-
-        if entries.is_empty() && !res.success {
-            let lower = stderr.to_lowercase();
-            if lower.contains("permission denied") || lower.contains("operation not permitted") {
-                return Err(CoreError::PermissionDenied {
-                    path: path.to_string(),
-                    detail: stderr.trim().to_string(),
-                });
-            }
-            if lower.contains("no such file or directory") {
-                return Err(CoreError::InvalidRemotePath {
-                    input: path.to_string(),
-                    reason: "directory does not exist".to_string(),
-                });
-            }
-        }
-
-        // Surface direct-child entries whose `stat` failed due to SELinux/DAC denial as explicit
-        // inaccessible entries instead of silently dropping them from the directory listing.
-        let mut seen_paths: BTreeSet<RemotePath> = entries.iter().map(|e| e.path.clone()).collect();
-        for skip in &skipped {
-            if skip.path.parent().as_ref() == Some(path) && seen_paths.insert(skip.path.clone()) {
-                let name = skip.path.file_name().to_string();
-                let looks_like_file = name == "init"
-                    || name.ends_with(".rc")
-                    || name.ends_with(".prop")
-                    || name.ends_with(".img")
-                    || name.ends_with(".conf");
-                entries.push(RemoteDirEntry {
-                    name,
-                    path: skip.path.clone(),
-                    kind: if looks_like_file {
-                        RemoteEntryKind::File
-                    } else {
-                        RemoteEntryKind::Directory
-                    },
-                    size_bytes: 0,
-                    mtime_secs: 0,
-                    permissions: None,
-                    symlink_target: None,
-                    accessible: Some(false),
-                });
-            }
-        }
-
-        let dir_paths: Vec<RemotePath> = entries
-            .iter()
-            .filter(|e| e.kind == RemoteEntryKind::Directory && e.accessible.is_none())
-            .map(|e| e.path.clone())
-            .collect();
-        if !dir_paths.is_empty() {
-            let access_map = self
-                .check_dir_accessibility(serial, &dir_paths, cancel)
-                .await;
-            for entry in &mut entries {
-                if let Some(&can_access) = access_map.get(&entry.path) {
-                    entry.accessible = Some(can_access);
-                }
-            }
-        }
-
-        let symlink_paths: Vec<RemotePath> = entries
-            .iter()
-            .filter(|e| e.kind == RemoteEntryKind::Symlink)
-            .map(|e| e.path.clone())
-            .collect();
-        if !symlink_paths.is_empty() {
-            let targets = self
-                .read_symlink_targets(serial, &symlink_paths, cancel)
-                .await;
-            for entry in &mut entries {
-                if let Some(target) = targets.get(&entry.path) {
-                    entry.symlink_target = Some(target.clone());
-                }
-            }
-        }
-
-        entries.sort_by(|a, b| {
-            let a_dir = a.kind == RemoteEntryKind::Directory;
-            let b_dir = b.kind == RemoteEntryKind::Directory;
-            b_dir
-                .cmp(&a_dir)
-                .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
-        });
-
-        Ok(DirListing { entries, skipped })
+    async fn list_dir_shallow(
+        &self,
+        serial: &DeviceSerial,
+        path: &RemotePath,
+        cancel: &CancelToken,
+    ) -> CoreResult<DirListing> {
+        self.list_dir_inner(serial, path, false, cancel).await
     }
 
     async fn scan_tree(
@@ -919,10 +955,14 @@ impl DeviceBackend for AdbCliBackend {
         let mut last_disk_bytes = 0u64;
         let mut last_disk_files = 0u64;
         let mut last_item = remote_dir.to_string();
+        let mut last_activity = Instant::now();
+        let mut next_probe_at = Instant::now();
+        let mut probe = Some(LocalDirProbe::new(local_dir.to_path_buf()));
 
-        let mut ticker = tokio::time::interval(Duration::from_millis(350));
+        let poll_ms = (self.pull_stall_timeout.as_millis() / 4).clamp(50, 350) as u64;
+        let mut ticker = tokio::time::interval(Duration::from_millis(poll_ms));
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-        // Consume initial immediate tick so first poll happens after 350ms.
+        // Consume initial immediate tick so first poll happens after one interval.
         ticker.tick().await;
 
         while !stdout_eof {
@@ -935,33 +975,60 @@ impl DeviceBackend for AdbCliBackend {
                         return Err(CoreError::Cancelled);
                     }
                     _ = ticker.tick() => {
-                        let local_probe = local_dir.to_path_buf();
-                        let remote_prefix = remote_dir.as_str().to_string();
-                        let probe_res = tokio::select! {
-                            _ = cancel.cancelled() => {
-                                let _ = child.kill().await;
-                                let _ = child.wait().await;
-                                stderr_task.abort();
-                                return Err(CoreError::Cancelled);
-                            }
-                            res = tokio::task::spawn_blocking(move || {
-                                measure_local_dir_written(&local_probe)
-                            }) => res,
-                        };
-                        if let Ok((bytes, files, latest_rel)) = probe_res {
-                            if bytes != last_disk_bytes || files != last_disk_files {
-                                last_disk_bytes = bytes;
-                                last_disk_files = files;
-                                if let Some(rel) = latest_rel {
-                                    last_item = format!("{remote_prefix}/{rel}");
+                        if Instant::now() >= next_probe_at {
+                            let mut active_probe = probe
+                                .take()
+                                .unwrap_or_else(|| LocalDirProbe::new(local_dir.to_path_buf()));
+                            let probe_res = tokio::select! {
+                                _ = cancel.cancelled() => {
+                                    let _ = child.kill().await;
+                                    let _ = child.wait().await;
+                                    stderr_task.abort();
+                                    return Err(CoreError::Cancelled);
                                 }
-                                on_tick(TransferProgressTick {
-                                    item: last_item.clone(),
-                                    percent: last_percent,
-                                    bytes_transferred: Some(bytes),
-                                    files_transferred: Some(files),
-                                });
+                                res = tokio::task::spawn_blocking(move || {
+                                    let snap = active_probe.poll();
+                                    (active_probe, snap)
+                                }) => res,
+                            };
+                            if let Ok((returned_probe, snap)) = probe_res {
+                                probe = Some(returned_probe);
+                                if snap.elapsed >= Duration::from_millis(120) {
+                                    next_probe_at = Instant::now() + Duration::from_millis(750);
+                                }
+                                if snap.progressed {
+                                    last_activity = Instant::now();
+                                }
+                                if snap.bytes != last_disk_bytes || snap.files != last_disk_files {
+                                    last_disk_bytes = snap.bytes;
+                                    last_disk_files = snap.files;
+                                    if let Some(rel) = snap.latest_rel {
+                                        last_item = format!("{}/{rel}", remote_dir.as_str());
+                                    }
+                                    on_tick(TransferProgressTick {
+                                        item: last_item.clone(),
+                                        percent: last_percent,
+                                        bytes_transferred: Some(snap.bytes),
+                                        files_transferred: Some(snap.files),
+                                    });
+                                }
                             }
+                        }
+
+                        if last_activity.elapsed() >= self.pull_stall_timeout {
+                            let _ = child.kill().await;
+                            let _ = child.wait().await;
+                            stderr_task.abort();
+                            let detail = format!(
+                                "ADB pull stalled with no data progress for {}s on {}",
+                                self.pull_stall_timeout.as_secs(),
+                                remote_dir
+                            );
+                            return Ok(PullOutcome {
+                                succeeded: false,
+                                error_output: detail.clone(),
+                                skip_reason: Some(SkipReason::IoError { detail }),
+                            });
                         }
                         continue;
                     }
@@ -974,6 +1041,7 @@ impl DeviceBackend for AdbCliBackend {
             if read_res == 0 {
                 stdout_eof = true;
             } else {
+                last_activity = Instant::now();
                 for &b in &read_buf[..read_res] {
                     if b == b'\n' || b == b'\r' {
                         if !line_buf.is_empty() {
@@ -1025,6 +1093,21 @@ impl DeviceBackend for AdbCliBackend {
                 stderr_task.abort();
                 return Err(CoreError::Cancelled);
             }
+            _ = tokio::time::sleep(self.pull_stall_timeout) => {
+                let _ = child.kill().await;
+                let _ = child.wait().await;
+                stderr_task.abort();
+                let detail = format!(
+                    "ADB pull hung while finalizing after {}s on {}",
+                    self.pull_stall_timeout.as_secs(),
+                    remote_dir
+                );
+                return Ok(PullOutcome {
+                    succeeded: false,
+                    error_output: detail.clone(),
+                    skip_reason: Some(SkipReason::IoError { detail }),
+                });
+            }
             w = child.wait() => w?,
         };
 
@@ -1062,24 +1145,135 @@ impl DeviceBackend for AdbCliBackend {
             std::fs::create_dir_all(parent)?;
         }
 
-        let args = vec![
-            "-s".to_string(),
-            serial.as_str().to_string(),
-            "pull".to_string(),
-            "-a".to_string(),
-            remote_file.as_str().to_string(),
-            local_file.to_string_lossy().to_string(),
-        ];
-        let res = self.run_adb(&args, cancel).await?;
-        if res.success {
+        let mut child = Command::new(&self.adb_path)
+            .args([
+                "-s",
+                serial.as_str(),
+                "pull",
+                "-a",
+                remote_file.as_str(),
+                &local_file.to_string_lossy(),
+            ])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()
+            .map_err(|err| CoreError::AdbCommandFailed {
+                command: "adb pull".to_string(),
+                exit_code: None,
+                stderr: err.to_string(),
+            })?;
+
+        let mut stdout_pipe = child.stdout.take();
+        let mut stderr_pipe = child.stderr.take();
+        let stderr_task = tokio::spawn(async move {
+            let mut buf = String::new();
+            if let Some(ref mut r) = stderr_pipe {
+                let _ = r.read_to_string(&mut buf).await;
+            }
+            buf
+        });
+
+        let mut stdout_accum = Vec::<u8>::new();
+        let mut read_buf = [0u8; 4096];
+        let mut stdout_eof = stdout_pipe.is_none();
+        let mut last_activity = Instant::now();
+        let mut last_size = std::fs::metadata(local_file).map(|m| m.len()).unwrap_or(0);
+        let mut last_mtime = std::fs::metadata(local_file)
+            .ok()
+            .and_then(|m| m.modified().ok());
+
+        let poll_ms = (self.pull_stall_timeout.as_millis() / 4).clamp(50, 500) as u64;
+        let mut ticker = tokio::time::interval(Duration::from_millis(poll_ms));
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        ticker.tick().await;
+
+        while !stdout_eof {
+            let read_res = if let Some(ref mut out) = stdout_pipe {
+                tokio::select! {
+                    _ = cancel.cancelled() => {
+                        let _ = child.kill().await;
+                        let _ = child.wait().await;
+                        stderr_task.abort();
+                        return Err(CoreError::Cancelled);
+                    }
+                    _ = ticker.tick() => {
+                        if let Ok(meta) = std::fs::metadata(local_file) {
+                            let len = meta.len();
+                            let mtime = meta.modified().ok();
+                            if len != last_size || (mtime.is_some() && mtime != last_mtime) {
+                                last_size = len;
+                                last_mtime = mtime;
+                                last_activity = Instant::now();
+                            }
+                        }
+                        if last_activity.elapsed() >= self.pull_stall_timeout {
+                            let _ = child.kill().await;
+                            let _ = child.wait().await;
+                            stderr_task.abort();
+                            let detail = format!(
+                                "ADB pull stalled with no data progress for {}s on {}",
+                                self.pull_stall_timeout.as_secs(),
+                                remote_file
+                            );
+                            return Ok(PullOutcome {
+                                succeeded: false,
+                                error_output: detail.clone(),
+                                skip_reason: Some(SkipReason::IoError { detail }),
+                            });
+                        }
+                        continue;
+                    }
+                    n = out.read(&mut read_buf) => n?,
+                }
+            } else {
+                0
+            };
+
+            if read_res == 0 {
+                stdout_eof = true;
+            } else {
+                last_activity = Instant::now();
+                stdout_accum.extend_from_slice(&read_buf[..read_res]);
+            }
+        }
+
+        let status = tokio::select! {
+            _ = cancel.cancelled() => {
+                let _ = child.kill().await;
+                let _ = child.wait().await;
+                stderr_task.abort();
+                return Err(CoreError::Cancelled);
+            }
+            _ = tokio::time::sleep(self.pull_stall_timeout) => {
+                let _ = child.kill().await;
+                let _ = child.wait().await;
+                stderr_task.abort();
+                let detail = format!(
+                    "ADB pull hung while finalizing after {}s on {}",
+                    self.pull_stall_timeout.as_secs(),
+                    remote_file
+                );
+                return Ok(PullOutcome {
+                    succeeded: false,
+                    error_output: detail.clone(),
+                    skip_reason: Some(SkipReason::IoError { detail }),
+                });
+            }
+            w = child.wait() => w?,
+        };
+
+        let stderr_text = stderr_task.await.unwrap_or_default();
+        if status.success() {
             Ok(PullOutcome {
                 succeeded: true,
                 error_output: String::new(),
                 skip_reason: None,
             })
         } else {
-            let stderr = String::from_utf8_lossy(&res.stderr).trim().to_string();
-            let stdout = String::from_utf8_lossy(&res.stdout).trim().to_string();
+            let stdout = String::from_utf8_lossy(&stdout_accum).trim().to_string();
+            let stderr = stderr_text.trim().to_string();
             let combined = if stderr.is_empty() { stdout } else { stderr };
             let reason = classify_adb_error(&combined);
             Ok(PullOutcome {
@@ -1444,53 +1638,256 @@ fn strip_adb_percent_prefix(line: &str) -> String {
     line.to_string()
 }
 
-/// Measures bytes and regular files written so far beneath `root`, plus the most recently
-/// modified relative path, bounded by a small wall-clock budget so progress polling stays cheap.
-fn measure_local_dir_written(root: &Path) -> (u64, u64, Option<String>) {
-    if !root.exists() {
-        return (0, 0, None);
-    }
-    if root.is_file() {
-        let bytes = std::fs::metadata(root).map(|m| m.len()).unwrap_or(0);
-        let name = root.file_name().map(|n| n.to_string_lossy().to_string());
-        return (bytes, 1, name);
-    }
+struct CachedDirEntry {
+    dir_mtime: Option<SystemTime>,
+    direct_files: u64,
+    direct_bytes: u64,
+    subdirs: Vec<(PathBuf, Option<SystemTime>)>,
+    newest_file: Option<(PathBuf, SystemTime)>,
+    last_scanned: Instant,
+}
 
-    let deadline = std::time::Instant::now() + Duration::from_millis(80);
-    let mut stack = vec![root.to_path_buf()];
-    let mut total_bytes = 0u64;
-    let mut total_files = 0u64;
-    let mut newest_mtime = SystemTime::UNIX_EPOCH;
-    let mut newest_rel: Option<String> = None;
+struct ProbeSnapshot {
+    bytes: u64,
+    files: u64,
+    latest_rel: Option<String>,
+    progressed: bool,
+    elapsed: Duration,
+}
 
-    while let Some(dir) = stack.pop() {
-        if std::time::Instant::now() >= deadline {
-            break;
+/// Stateful incremental disk-write probe for a running `adb pull` directory stream.
+///
+/// Caches untouched finished subdirectories by `mtime`, checks the currently growing file in O(1),
+/// and traverses the most recently modified subdirectories first so live byte progress and stall
+/// detection remain accurate even across 10,000+ file directory trees.
+struct LocalDirProbe {
+    root: PathBuf,
+    dir_cache: HashMap<PathBuf, CachedDirEntry>,
+    active_file: Option<PathBuf>,
+    active_file_len: u64,
+    active_file_mtime: Option<SystemTime>,
+    active_dir: Option<PathBuf>,
+    last_bytes: u64,
+    last_files: u64,
+    last_newest_mtime: SystemTime,
+    last_newest_rel: Option<String>,
+}
+
+impl LocalDirProbe {
+    fn new(root: PathBuf) -> Self {
+        Self {
+            root,
+            dir_cache: HashMap::new(),
+            active_file: None,
+            active_file_len: 0,
+            active_file_mtime: None,
+            active_dir: None,
+            last_bytes: 0,
+            last_files: 0,
+            last_newest_mtime: SystemTime::UNIX_EPOCH,
+            last_newest_rel: None,
         }
-        let Ok(read) = std::fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in read.flatten() {
-            let Ok(meta) = entry.metadata() else {
-                continue;
+    }
+
+    fn poll(&mut self) -> ProbeSnapshot {
+        let start = Instant::now();
+        if !self.root.exists() {
+            return ProbeSnapshot {
+                bytes: self.last_bytes,
+                files: self.last_files,
+                latest_rel: self.last_newest_rel.clone(),
+                progressed: false,
+                elapsed: start.elapsed(),
             };
-            let path = entry.path();
-            if meta.is_dir() {
-                stack.push(path);
-            } else if meta.is_file() {
-                total_files += 1;
-                total_bytes = total_bytes.saturating_add(meta.len());
-                if let Ok(mtime) = meta.modified() {
-                    if mtime >= newest_mtime {
-                        newest_mtime = mtime;
-                        if let Ok(rel) = path.strip_prefix(root) {
-                            newest_rel = Some(rel.to_string_lossy().to_string());
-                        }
+        }
+        if self.root.is_file() {
+            let meta = std::fs::metadata(&self.root).ok();
+            let bytes = meta.as_ref().map(|m| m.len()).unwrap_or(0);
+            let mtime = meta.and_then(|m| m.modified().ok());
+            let progressed =
+                bytes != self.last_bytes || (mtime.is_some() && mtime != self.active_file_mtime);
+            self.last_bytes = bytes;
+            self.last_files = 1;
+            self.active_file_mtime = mtime;
+            let name = self
+                .root
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string());
+            self.last_newest_rel = name.clone();
+            return ProbeSnapshot {
+                bytes,
+                files: 1,
+                latest_rel: name,
+                progressed,
+                elapsed: start.elapsed(),
+            };
+        }
+
+        // O(1) fast check on the active file being appended to (e.g. multi-GB video stream).
+        let mut active_delta_bytes = 0u64;
+        let mut active_progressed = false;
+        if let Some(ref af) = self.active_file {
+            if let Ok(meta) = std::fs::metadata(af) {
+                if meta.is_file() {
+                    let len = meta.len();
+                    let mtime = meta.modified().ok();
+                    if len > self.active_file_len {
+                        active_delta_bytes = len - self.active_file_len;
+                        self.active_file_len = len;
+                        active_progressed = true;
+                    } else if len != self.active_file_len {
+                        self.active_file_len = len;
+                        active_progressed = true;
+                    }
+                    if mtime.is_some() && mtime != self.active_file_mtime {
+                        self.active_file_mtime = mtime;
+                        active_progressed = true;
                     }
                 }
             }
         }
-    }
 
-    (total_bytes, total_files, newest_rel)
+        let now_cap = SystemTime::now() + Duration::from_secs(60);
+        let deadline = start + Duration::from_millis(200);
+        let mut stack = vec![self.root.clone()];
+        let mut total_bytes = 0u64;
+        let mut total_files = 0u64;
+        let mut newest_mtime = SystemTime::UNIX_EPOCH;
+        let mut newest_file_path: Option<PathBuf> = None;
+        let mut completed_full_walk = true;
+
+        while let Some(dir) = stack.pop() {
+            if Instant::now() >= deadline {
+                completed_full_walk = false;
+                break;
+            }
+            let dir_mtime = std::fs::metadata(&dir).ok().and_then(|m| m.modified().ok());
+            let is_active_dir = self.active_dir.as_ref() == Some(&dir);
+            let cache_valid = !is_active_dir
+                && self.dir_cache.get(&dir).is_some_and(|cached| {
+                    cached.dir_mtime == dir_mtime
+                        && cached.last_scanned.elapsed() < Duration::from_secs(3)
+                });
+
+            if cache_valid {
+                let cached = &self.dir_cache[&dir];
+                total_files = total_files.saturating_add(cached.direct_files);
+                total_bytes = total_bytes.saturating_add(cached.direct_bytes);
+                if let Some((ref fpath, fmtime)) = cached.newest_file {
+                    if fmtime >= newest_mtime {
+                        newest_mtime = fmtime;
+                        newest_file_path = Some(fpath.clone());
+                    }
+                }
+                for (sub, _) in &cached.subdirs {
+                    stack.push(sub.clone());
+                }
+                continue;
+            }
+
+            let Ok(read) = std::fs::read_dir(&dir) else {
+                continue;
+            };
+            let mut direct_files = 0u64;
+            let mut direct_bytes = 0u64;
+            let mut subdirs: Vec<(PathBuf, Option<SystemTime>)> = Vec::new();
+            let mut local_newest: Option<(PathBuf, SystemTime)> = None;
+
+            for entry in read.flatten() {
+                let Ok(meta) = entry.metadata() else {
+                    continue;
+                };
+                let path = entry.path();
+                if meta.is_dir() {
+                    subdirs.push((path, meta.modified().ok()));
+                } else if meta.is_file() {
+                    direct_files += 1;
+                    direct_bytes = direct_bytes.saturating_add(meta.len());
+                    if let Ok(mtime) = meta.modified() {
+                        // Guard against future clock-skew mtimes overshadowing active writes.
+                        let effective = if mtime <= now_cap {
+                            mtime
+                        } else {
+                            SystemTime::UNIX_EPOCH
+                        };
+                        if local_newest
+                            .as_ref()
+                            .is_none_or(|(_, prev)| effective >= *prev)
+                        {
+                            local_newest = Some((path.clone(), effective));
+                        }
+                        if effective >= newest_mtime {
+                            newest_mtime = effective;
+                            newest_file_path = Some(path);
+                        }
+                    }
+                }
+            }
+
+            // Sort ascending by mtime so LIFO `stack.pop()` visits the newest-modified subdir first.
+            subdirs.sort_by_key(|(_, mt)| {
+                mt.filter(|&t| t <= now_cap)
+                    .unwrap_or(SystemTime::UNIX_EPOCH)
+            });
+            for (sub, _) in &subdirs {
+                stack.push(sub.clone());
+            }
+
+            total_files = total_files.saturating_add(direct_files);
+            total_bytes = total_bytes.saturating_add(direct_bytes);
+            self.dir_cache.insert(
+                dir,
+                CachedDirEntry {
+                    dir_mtime,
+                    direct_files,
+                    direct_bytes,
+                    subdirs,
+                    newest_file: local_newest,
+                    last_scanned: Instant::now(),
+                },
+            );
+        }
+
+        if let Some(ref nf) = newest_file_path {
+            if self.active_file.as_ref() != Some(nf) {
+                self.active_file = Some(nf.clone());
+                self.active_dir = nf.parent().map(Path::to_path_buf);
+                if let Ok(meta) = std::fs::metadata(nf) {
+                    self.active_file_len = meta.len();
+                    self.active_file_mtime = meta.modified().ok();
+                }
+            }
+            if let Ok(rel) = nf.strip_prefix(&self.root) {
+                self.last_newest_rel = Some(rel.to_string_lossy().to_string());
+            }
+        }
+
+        let reported_bytes = if completed_full_walk {
+            total_bytes.max(self.last_bytes)
+        } else {
+            total_bytes.max(self.last_bytes.saturating_add(active_delta_bytes))
+        };
+        let reported_files = total_files.max(self.last_files);
+
+        let mtime_advanced = newest_mtime > self.last_newest_mtime;
+        if mtime_advanced {
+            self.last_newest_mtime = newest_mtime;
+        }
+
+        let progressed = active_progressed
+            || reported_bytes > self.last_bytes
+            || reported_files > self.last_files
+            || mtime_advanced;
+
+        self.last_bytes = reported_bytes;
+        self.last_files = reported_files;
+
+        ProbeSnapshot {
+            bytes: reported_bytes,
+            files: reported_files,
+            latest_rel: self.last_newest_rel.clone(),
+            progressed,
+            elapsed: start.elapsed(),
+        }
+    }
 }

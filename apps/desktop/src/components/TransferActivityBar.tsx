@@ -42,6 +42,12 @@ export interface QueueItemState {
   current_file: string | null;
 }
 
+export interface ProgressSample {
+  atMs: number;
+  bytes: number;
+  files: number;
+}
+
 export interface LiveTelemetry {
   latestStage: Extract<CoreEvent, { kind: "stage_changed" }> | null;
   latestScan: Extract<CoreEvent, { kind: "scan_progress" }> | null;
@@ -54,7 +60,12 @@ export interface LiveTelemetry {
   unexpectedSkippedCount: number;
   lastByteAdvanceAtMs: number;
   completedQueueTicks: number;
+  speedSamples: ProgressSample[];
 }
+
+const SPEED_WINDOW_MS = 20_000;
+const SPEED_SAMPLE_MIN_GAP_MS = 400;
+const SMALL_FILE_REGIME_MAX_AVG_BYTES = 2 * 1024 * 1024;
 
 export function createEmptyTelemetry(): LiveTelemetry {
   return {
@@ -69,7 +80,34 @@ export function createEmptyTelemetry(): LiveTelemetry {
     unexpectedSkippedCount: 0,
     lastByteAdvanceAtMs: Date.now(),
     completedQueueTicks: 0,
+    speedSamples: [],
   };
+}
+
+function appendSpeedSample(
+  prevSamples: ProgressSample[],
+  nowMs: number,
+  bytes: number,
+  files: number,
+): ProgressSample[] {
+  const sample: ProgressSample = { atMs: nowMs, bytes, files };
+  const last = prevSamples[prevSamples.length - 1];
+  let next: ProgressSample[];
+  if (!last) {
+    next = [sample];
+  } else if (nowMs - last.atMs < SPEED_SAMPLE_MIN_GAP_MS) {
+    next = [...prevSamples.slice(0, -1), sample];
+  } else {
+    next = [...prevSamples, sample];
+  }
+  const cutoff = nowMs - SPEED_WINDOW_MS - 5_000;
+  let keepFrom = 0;
+  while (keepFrom + 1 < next.length) {
+    const candidate = next[keepFrom + 1];
+    if (!candidate || candidate.atMs >= cutoff) break;
+    keepFrom += 1;
+  }
+  return keepFrom > 0 ? next.slice(keepFrom) : next;
 }
 
 export function reduceTelemetry(prev: LiveTelemetry, ev: CoreEvent): LiveTelemetry {
@@ -103,6 +141,12 @@ export function reduceTelemetry(prev: LiveTelemetry, ev: CoreEvent): LiveTelemet
         ...prev,
         latestProgress: ev,
         lastByteAdvanceAtMs: advanced ? now : prev.lastByteAdvanceAtMs,
+        speedSamples: appendSpeedSample(
+          prev.speedSamples,
+          now,
+          ev.completed_bytes,
+          ev.completed_files,
+        ),
       };
     }
     case "queue_item_updated": {
@@ -195,9 +239,107 @@ interface StepDef {
 
 function formatClock(totalSeconds: number): string {
   const secs = Math.max(0, Math.floor(totalSeconds));
-  const m = Math.floor(secs / 60);
+  const h = Math.floor(secs / 3600);
+  const m = Math.floor((secs % 3600) / 60);
   const s = secs % 60;
+  if (h > 0) {
+    return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  }
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+interface LiveRateMetrics {
+  speedBps: number;
+  filesPerSec: number;
+  inSmallFileRegime: boolean;
+  remainingSecs: number | null;
+}
+
+function computeLiveRateAndEta(params: {
+  samples: ProgressSample[];
+  nowMs: number;
+  elapsedSecs: number;
+  completedBytes: number;
+  totalBytes: number;
+  completedFiles: number;
+  totalFiles: number;
+  isRunning: boolean;
+  scanningActive: boolean;
+  isVerifying: boolean;
+}): LiveRateMetrics {
+  const {
+    samples,
+    nowMs,
+    elapsedSecs,
+    completedBytes,
+    totalBytes,
+    completedFiles,
+    totalFiles,
+    isRunning,
+    scanningActive,
+    isVerifying,
+  } = params;
+
+  const cumulativeBps = completedBytes > 0 ? completedBytes / elapsedSecs : 0;
+  if (!isRunning || isVerifying) {
+    return {
+      speedBps: cumulativeBps,
+      filesPerSec: 0,
+      inSmallFileRegime: false,
+      remainingSecs: null,
+    };
+  }
+
+  // Anchor the rolling 20-second window at the latest sample on or before `nowMs - 20s`,
+  // falling back to the earliest sample during startup.
+  const windowTargetMs = nowMs - SPEED_WINDOW_MS;
+  let anchor: ProgressSample | null = null;
+  for (const s of samples) {
+    if (s.atMs <= windowTargetMs) {
+      anchor = s;
+    } else {
+      if (!anchor) anchor = s;
+      break;
+    }
+  }
+
+  const windowSecs = anchor ? (nowMs - anchor.atMs) / 1000 : 0;
+  const useRolling = Boolean(anchor && windowSecs >= 2.0);
+  const deltaBytes = useRolling && anchor ? Math.max(0, completedBytes - anchor.bytes) : completedBytes;
+  const deltaFiles = useRolling && anchor ? Math.max(0, completedFiles - anchor.files) : completedFiles;
+  const denomSecs = useRolling ? windowSecs : elapsedSecs;
+
+  const speedBps = denomSecs > 0.2 ? deltaBytes / denomSecs : 0;
+  const filesPerSec = denomSecs > 0.2 ? deltaFiles / denomSecs : 0;
+
+  // Only apply per-file bottleneck ETA when the recent window is genuinely dominated by small
+  // files; during multi-GB video streams, low files/sec simply reflects large file size.
+  const recentAvgFileBytes = deltaFiles > 0 ? deltaBytes / deltaFiles : Number.POSITIVE_INFINITY;
+  const inSmallFileRegime = deltaFiles >= 5 && recentAvgFileBytes < SMALL_FILE_REGIME_MAX_AVG_BYTES;
+
+  let remainingSecs: number | null = null;
+  if (!scanningActive && (windowSecs >= 3.0 || elapsedSecs >= 3.0)) {
+    const remainingBytes = Math.max(0, totalBytes - completedBytes);
+    const remainingFiles = Math.max(0, totalFiles - completedFiles);
+    if (remainingBytes > 0 || remainingFiles > 0) {
+      const byteEta = remainingBytes > 0 && speedBps > 512 ? remainingBytes / speedBps : 0;
+      const fileEta =
+        inSmallFileRegime && remainingFiles > 0 && filesPerSec > 0.2
+          ? remainingFiles / filesPerSec
+          : 0;
+      const combinedEta = Math.max(byteEta, fileEta);
+      if (combinedEta > 0 && Number.isFinite(combinedEta)) {
+        remainingSecs = combinedEta;
+      }
+    }
+  }
+
+  return {
+    speedBps,
+    filesPerSec,
+    inSmallFileRegime,
+    remainingSecs,
+  };
 }
 
 const DRAWER_HEIGHT_STORAGE_KEY = "droidark.activityDrawerHeight";
@@ -493,18 +635,47 @@ export function TransferActivityBar({
     }
   }
 
-  const speedBps = completedBytes > 0 ? completedBytes / elapsedSecs : 0;
-  const remainingSecs =
-    session.status === "running" &&
-    !scanningActive &&
-    speedBps > 1024 &&
-    totalBytes > completedBytes &&
-    (globalPercent ?? 0) >= 2
-      ? (totalBytes - completedBytes) / speedBps
-      : null;
+  const { speedBps, filesPerSec, inSmallFileRegime, remainingSecs } = computeLiveRateAndEta({
+    samples: telemetry.speedSamples,
+    nowMs,
+    elapsedSecs,
+    completedBytes,
+    totalBytes,
+    completedFiles,
+    totalFiles,
+    isRunning: session.status === "running",
+    scanningActive,
+    isVerifying,
+  });
+
+  const liveSpeedLabel = (() => {
+    const hasBytes = speedBps > 512;
+    const showFileRate =
+      session.status === "running" &&
+      inSmallFileRegime &&
+      filesPerSec >= 3 &&
+      speedBps < 30 * 1024 * 1024;
+    if (hasBytes && showFileRate) {
+      return `${formatBytes(Math.round(speedBps))}/s · ${Math.round(filesPerSec)} ${t.actFilesPerSecUnit}`;
+    }
+    if (hasBytes) {
+      return `${formatBytes(Math.round(speedBps))}/s`;
+    }
+    if (showFileRate) {
+      return `${Math.round(filesPerSec)} ${t.actFilesPerSecUnit}`;
+    }
+    return null;
+  })();
 
   const idleSecs = Math.floor(Math.max(0, nowMs - telemetry.lastByteAdvanceAtMs) / 1000);
-  const showStallNotice = session.status === "running" && !isVerifying && idleSecs >= 8;
+  const stallTier: "none" | "busy" | "warning" =
+    session.status !== "running" || isVerifying
+      ? "none"
+      : idleSecs >= 60
+        ? "warning"
+        : idleSecs >= 15
+          ? "busy"
+          : "none";
 
   const doneQueueCount = queue.filter(
     (q) =>
@@ -682,10 +853,8 @@ export function TransferActivityBar({
               </span>
             )}
 
-            {!maximized && speedBps > 512 && session.status === "running" && !showStallNotice && (
-              <span className="font-medium text-[var(--accent-text)]">
-                {formatBytes(Math.round(speedBps))}/s
-              </span>
+            {!maximized && liveSpeedLabel && session.status === "running" && stallTier === "none" && (
+              <span className="font-medium text-[var(--accent-text)]">{liveSpeedLabel}</span>
             )}
 
             {!maximized && (
@@ -850,14 +1019,35 @@ export function TransferActivityBar({
           )}
         </div>
 
-        {/* Live Current File Line or Heartbeat Stall Alert */}
-        {showStallNotice ? (
+        {/* Live Current File Line or Tiered Busy / Stall Status */}
+        {stallTier === "warning" ? (
           <div className="flex items-center justify-between gap-3 rounded bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-600 dark:text-amber-400">
             <span className="flex items-center gap-1.5 font-medium">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-              {t.actStallNotice} {idleSecs} {t.actStallHint}
+              {t.actStallNotice} {idleSecs}
+              {t.actStallHint}
             </span>
             <span className="min-w-0 truncate font-mono opacity-80">{currentItemDisplay}</span>
+          </div>
+        ) : stallTier === "busy" ? (
+          <div
+            className="flex items-center justify-between gap-3 rounded px-2.5 py-1.5 text-xs"
+            style={{
+              backgroundColor: "var(--bg-subtle)",
+              color: "var(--text-secondary)",
+            }}
+          >
+            <span className="flex items-center gap-1.5 font-medium">
+              <Clock className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--text-muted)" }} />
+              {t.actBusyNotice} {idleSecs}
+              {t.actBusySuffix}
+            </span>
+            <span
+              className="min-w-0 truncate font-mono"
+              style={{ color: "var(--text-muted)" }}
+            >
+              {currentItemDisplay}
+            </span>
           </div>
         ) : !maximized ? (
           <div
@@ -909,11 +1099,11 @@ export function TransferActivityBar({
               </div>
               <div className="text-[15px] font-semibold tabular-nums">
                 {session.status === "running"
-                  ? speedBps > 512 && !showStallNotice
-                    ? `${formatBytes(Math.round(speedBps))}/s`
+                  ? liveSpeedLabel && stallTier === "none"
+                    ? liveSpeedLabel
                     : t.actSpeedIdle
-                  : speedBps > 512
-                    ? `${formatClock(elapsedSecs)} · ${formatBytes(Math.round(speedBps))}/s`
+                  : liveSpeedLabel
+                    ? `${formatClock(elapsedSecs)} · ${liveSpeedLabel}`
                     : formatClock(elapsedSecs)}
               </div>
               <div className="truncate text-xs tabular-nums" style={{ color: "var(--text-secondary)" }} title={activeHeadline}>

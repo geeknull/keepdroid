@@ -25,12 +25,12 @@ use droidark_core::verify::{
     run_verification,
 };
 use droidark_core::{
-    BackupMode, BackupRequest, CancelToken, ChecksumAlgorithm, CoreError, DeviceConnectionKind,
-    DeviceInfo, DeviceSerial, DeviceState, ExclusionReason, FilePreview, IncrementalCompareMode,
-    InstalledApp, LiveChangeKind, Locale, MirrorExtraPolicy, NormalizedRelPath, NullEventSink,
-    RemoteFileEntry, RemotePath, RemoteTreeManifest, RunStatus, ScanScope, SkipReason,
-    StorageHintKind, StorageRootKind, VerificationStatus, VerifyLevel, VerifyRequest,
-    CASE_COLLISIONS_FILE, INSTALLED_APPS_FILE, META_DIR_NAME, REMOVED_DIR_NAME,
+    BackupMode, BackupRequest, CancelToken, ChecksumAlgorithm, CoreError, CoreResult,
+    DeviceConnectionKind, DeviceInfo, DeviceSerial, DeviceState, ExclusionReason, FilePreview,
+    IncrementalCompareMode, InstalledApp, LiveChangeKind, Locale, MirrorExtraPolicy,
+    NormalizedRelPath, NullEventSink, RemoteFileEntry, RemotePath, RemoteTreeManifest, RunStatus,
+    ScanScope, SkipReason, StorageHintKind, StorageRootKind, VerificationStatus, VerifyLevel,
+    VerifyRequest, CASE_COLLISIONS_FILE, INSTALLED_APPS_FILE, META_DIR_NAME, REMOVED_DIR_NAME,
 };
 use tempfile::tempdir;
 use unicode_normalization::UnicodeNormalization;
@@ -1414,6 +1414,371 @@ async fn cancelling_backup_with_full_channel_exits_promptly_without_deadlock() {
     let runs = history.list_runs().unwrap();
     assert_eq!(runs.len(), 1);
     assert_eq!(runs[0].status, RunStatus::Cancelled);
+}
+
+#[tokio::test]
+async fn isolation_emits_live_progress_and_skips_already_landed_subtrees() {
+    use std::collections::BTreeMap;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::{Arc, Mutex};
+
+    use async_trait::async_trait;
+    use droidark_core::adb::backend::{DirListing, PullOutcome, TransferProgressTick};
+
+    /// Wraps `FakeDeviceBackend` to simulate a real `adb pull -a` that copies one clean package
+    /// completely (`com.example.notes`) before aborting on a locked file (`com.example.locked`),
+    /// while counting shallow listings and single-file pulls so we verify already-landed subtrees
+    /// are credited directly without re-crawling or re-pulling.
+    struct PartialAbortBackend {
+        inner: FakeDeviceBackend,
+        notes_list_calls: Arc<AtomicU64>,
+        notes_pull_calls: Arc<AtomicU64>,
+    }
+
+    #[async_trait]
+    impl DeviceBackend for PartialAbortBackend {
+        async fn list_devices(&self, cancel: &CancelToken) -> CoreResult<Vec<DeviceInfo>> {
+            self.inner.list_devices(cancel).await
+        }
+        async fn pair_wireless(
+            &self,
+            endpoint: &str,
+            pairing_code: &str,
+            cancel: &CancelToken,
+        ) -> CoreResult<String> {
+            self.inner
+                .pair_wireless(endpoint, pairing_code, cancel)
+                .await
+        }
+        async fn connect_wireless(
+            &self,
+            endpoint: &str,
+            cancel: &CancelToken,
+        ) -> CoreResult<String> {
+            self.inner.connect_wireless(endpoint, cancel).await
+        }
+        async fn disconnect_wireless(
+            &self,
+            endpoint: &str,
+            cancel: &CancelToken,
+        ) -> CoreResult<String> {
+            self.inner.disconnect_wireless(endpoint, cancel).await
+        }
+        async fn read_mounts(
+            &self,
+            serial: &DeviceSerial,
+            cancel: &CancelToken,
+        ) -> CoreResult<Vec<MountEntry>> {
+            self.inner.read_mounts(serial, cancel).await
+        }
+        async fn list_dir(
+            &self,
+            serial: &DeviceSerial,
+            path: &RemotePath,
+            cancel: &CancelToken,
+        ) -> CoreResult<DirListing> {
+            self.inner.list_dir(serial, path, cancel).await
+        }
+        async fn list_dir_shallow(
+            &self,
+            serial: &DeviceSerial,
+            path: &RemotePath,
+            cancel: &CancelToken,
+        ) -> CoreResult<DirListing> {
+            if path.as_str().contains("com.example.notes") {
+                self.notes_list_calls.fetch_add(1, Ordering::Relaxed);
+            }
+            self.inner.list_dir_shallow(serial, path, cancel).await
+        }
+        async fn scan_tree(
+            &self,
+            serial: &DeviceSerial,
+            root: &RemotePath,
+            prune_paths: &[RemotePath],
+            cancel: &CancelToken,
+        ) -> CoreResult<RemoteTreeManifest> {
+            self.inner
+                .scan_tree(serial, root, prune_paths, cancel)
+                .await
+        }
+        async fn pull_dir_stream(
+            &self,
+            serial: &DeviceSerial,
+            remote_dir: &RemotePath,
+            local_dir: &Path,
+            cancel: &CancelToken,
+            on_tick: &(dyn Fn(TransferProgressTick) + Send + Sync),
+        ) -> CoreResult<PullOutcome> {
+            // Simulate partial host writes before parent `adb pull` aborts on `com.example.locked`.
+            if remote_dir.as_str() == "/storage/emulated/0/Android" {
+                let notes_file = local_dir.join("data/com.example.notes/cache/u1/note.json");
+                fs::create_dir_all(notes_file.parent().unwrap()).unwrap();
+                let mut f = File::create(&notes_file).unwrap();
+                f.write_all(b"{\"note\":1}").unwrap();
+                let target_mtime =
+                    std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_300);
+                f.set_modified(target_mtime).unwrap();
+                return Ok(PullOutcome {
+                    succeeded: false,
+                    error_output: "adb: error: remote open failed: Permission denied".to_string(),
+                    skip_reason: Some(SkipReason::PermissionDenied),
+                });
+            }
+            self.inner
+                .pull_dir_stream(serial, remote_dir, local_dir, cancel, on_tick)
+                .await
+        }
+        async fn pull_file(
+            &self,
+            serial: &DeviceSerial,
+            remote_file: &RemotePath,
+            local_file: &Path,
+            cancel: &CancelToken,
+        ) -> CoreResult<PullOutcome> {
+            if remote_file.as_str().contains("com.example.notes") {
+                self.notes_pull_calls.fetch_add(1, Ordering::Relaxed);
+            }
+            self.inner
+                .pull_file(serial, remote_file, local_file, cancel)
+                .await
+        }
+        async fn push_path(
+            &self,
+            serial: &DeviceSerial,
+            local_path: &Path,
+            remote_dest: &RemotePath,
+            cancel: &CancelToken,
+        ) -> CoreResult<()> {
+            self.inner
+                .push_path(serial, local_path, remote_dest, cancel)
+                .await
+        }
+        async fn mkdir(
+            &self,
+            serial: &DeviceSerial,
+            remote_dir: &RemotePath,
+            cancel: &CancelToken,
+        ) -> CoreResult<()> {
+            self.inner.mkdir(serial, remote_dir, cancel).await
+        }
+        async fn rename(
+            &self,
+            serial: &DeviceSerial,
+            from: &RemotePath,
+            to: &RemotePath,
+            cancel: &CancelToken,
+        ) -> CoreResult<()> {
+            self.inner.rename(serial, from, to, cancel).await
+        }
+        async fn remove(
+            &self,
+            serial: &DeviceSerial,
+            target: &RemotePath,
+            cancel: &CancelToken,
+        ) -> CoreResult<()> {
+            self.inner.remove(serial, target, cancel).await
+        }
+        async fn compute_checksums(
+            &self,
+            serial: &DeviceSerial,
+            paths: &[RemotePath],
+            algorithm: ChecksumAlgorithm,
+            cancel: &CancelToken,
+        ) -> CoreResult<BTreeMap<RemotePath, String>> {
+            self.inner
+                .compute_checksums(serial, paths, algorithm, cancel)
+                .await
+        }
+        async fn list_third_party_apps(
+            &self,
+            serial: &DeviceSerial,
+            cancel: &CancelToken,
+        ) -> CoreResult<Vec<InstalledApp>> {
+            self.inner.list_third_party_apps(serial, cancel).await
+        }
+        async fn read_file_bytes(
+            &self,
+            serial: &DeviceSerial,
+            remote_file: &RemotePath,
+            max_bytes: u64,
+            cancel: &CancelToken,
+        ) -> CoreResult<Vec<u8>> {
+            self.inner
+                .read_file_bytes(serial, remote_file, max_bytes, cancel)
+                .await
+        }
+    }
+
+    let fake = FakeDeviceBackend::new();
+    fake.add_device(sample_device());
+    fake.add_file(
+        "/storage/emulated/0/Android/data/com.example.notes/cache/u1/note.json",
+        b"{\"note\":1}".to_vec(),
+        1_700_000_300,
+        true,
+    );
+    fake.add_dir(
+        "/storage/emulated/0/Android/data/com.example.empty/cache/uuid_empty",
+        true,
+    );
+    fake.add_file(
+        "/storage/emulated/0/Android/data/com.example.recorder/files/clip_01.m4a",
+        vec![b'a'; 8192],
+        1_700_000_301,
+        true,
+    );
+    fake.add_file(
+        "/storage/emulated/0/Android/data/com.example.recorder/files/clip_02.m4a",
+        vec![b'b'; 16384],
+        1_700_000_302,
+        true,
+    );
+    fake.add_file(
+        "/storage/emulated/0/Android/data/com.example.locked/cache/lock.bin",
+        b"locked".to_vec(),
+        1_700_000_303,
+        false,
+    );
+
+    let notes_list_calls = Arc::new(AtomicU64::new(0));
+    let notes_pull_calls = Arc::new(AtomicU64::new(0));
+    let backend = PartialAbortBackend {
+        inner: fake,
+        notes_list_calls: notes_list_calls.clone(),
+        notes_pull_calls: notes_pull_calls.clone(),
+    };
+
+    let cancel = CancelToken::new();
+    let device = resolve_online_device(&backend, None, &cancel)
+        .await
+        .unwrap();
+    let tmp = tempdir().unwrap();
+    let history = HistoryStore::open_at(tmp.path().join("history"));
+
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let events_sink = events.clone();
+    let sink = droidark_core::CallbackEventSink::new(move |ev| {
+        events_sink.lock().unwrap().push(ev);
+    });
+
+    let req = BackupRequest {
+        serial: device.serial.clone(),
+        scope: ScanScope::AllUserStorage,
+        mode: BackupMode::NewSnapshot {
+            dest_root: tmp.path().to_path_buf(),
+            folder_name: Some("iso-live-test".to_string()),
+        },
+        incremental_mode: IncrementalCompareMode::default(),
+        verify_after_backup: true,
+        verify_level: VerifyLevel::FastStrict,
+        export_app_inventory: false,
+        export_apks: false,
+        locale: Locale::EnUs,
+    };
+
+    let record = run_backup(&backend, &history, &device, &req, "desktop", &cancel, &sink)
+        .await
+        .unwrap();
+
+    // Already-landed `com.example.notes` was credited directly with zero redundant listing/pulls.
+    assert_eq!(notes_list_calls.load(Ordering::Relaxed), 0);
+    assert_eq!(notes_pull_calls.load(Ordering::Relaxed), 0);
+
+    // Live per-file ticks inside nested `pull_dir_stream` updated BOTH QueueItemUpdated and TransferProgress.
+    let captured = events.lock().unwrap();
+    assert!(captured.iter().any(|e| matches!(
+        e,
+        droidark_core::CoreEvent::QueueItemUpdated {
+            status,
+            completed_bytes,
+            current_file: Some(cf),
+            ..
+        } if status == "transferring"
+            && *completed_bytes > 0
+            && cf.contains("com.example.recorder/files/clip_01.m4a")
+    )));
+    assert!(captured.iter().any(|e| matches!(
+        e,
+        droidark_core::CoreEvent::TransferProgress {
+            current_item,
+            completed_bytes,
+            ..
+        } if *completed_bytes > 0
+            && current_item.contains("com.example.recorder/files/clip_02.m4a")
+    )));
+
+    // Clean verification with only the single locked file skipped.
+    assert_eq!(record.status, RunStatus::CompletedWithWarnings);
+    let ver = record.verification.as_ref().unwrap();
+    assert_eq!(ver.status, VerificationStatus::PassedWithSkipped);
+    assert_eq!(ver.matched_files, 3);
+    assert!(ver.missing_on_local.is_empty());
+    assert!(ver.size_mismatches.is_empty());
+    assert!(record
+        .destination
+        .join("storage/emulated/0/Android/data/com.example.empty")
+        .is_dir());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn cli_backend_stall_watchdog_aborts_hung_adb_pull_promptly() {
+    use std::os::unix::fs::PermissionsExt;
+    use std::time::Duration;
+
+    use droidark_core::adb::cli_backend::AdbCliBackend;
+
+    let tmp = tempdir().unwrap();
+    let fake_adb = tmp.path().join("fake-adb.sh");
+    fs::write(&fake_adb, "#!/bin/sh\nexec sleep 10\n").unwrap();
+    let mut perms = fs::metadata(&fake_adb).unwrap().permissions();
+    perms.set_mode(0o755);
+    fs::set_permissions(&fake_adb, perms).unwrap();
+
+    let backend = AdbCliBackend::new(fake_adb).with_pull_stall_timeout(Duration::from_millis(250));
+    let serial = DeviceSerial::parse("STALLTEST1").unwrap();
+    let cancel = CancelToken::new();
+
+    // 1. Directory pull watchdog fires promptly instead of hanging for 10s.
+    let dir_out = tokio::time::timeout(
+        Duration::from_secs(3),
+        backend.pull_dir_stream(
+            &serial,
+            &RemotePath::parse("/storage/emulated/0/DCIM").unwrap(),
+            &tmp.path().join("dir_dest"),
+            &cancel,
+            &|_| {},
+        ),
+    )
+    .await
+    .expect("directory pull watchdog must abort hung adb child")
+    .unwrap();
+    assert!(!dir_out.succeeded);
+    assert!(dir_out.error_output.contains("stalled"));
+    assert!(matches!(
+        dir_out.skip_reason,
+        Some(SkipReason::IoError { .. })
+    ));
+
+    // 2. Single-file pull watchdog fires promptly too.
+    let file_out = tokio::time::timeout(
+        Duration::from_secs(3),
+        backend.pull_file(
+            &serial,
+            &RemotePath::parse("/storage/emulated/0/DCIM/huge.mp4").unwrap(),
+            &tmp.path().join("file_dest/huge.mp4"),
+            &cancel,
+        ),
+    )
+    .await
+    .expect("file pull watchdog must abort hung adb child")
+    .unwrap();
+    assert!(!file_out.succeeded);
+    assert!(file_out.error_output.contains("stalled"));
+    assert!(matches!(
+        file_out.skip_reason,
+        Some(SkipReason::IoError { .. })
+    ));
 }
 
 fn create_zip_with_entry(zip_path: &Path, entry_name: &str, data: &[u8]) {

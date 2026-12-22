@@ -1,7 +1,7 @@
 //! Backup orchestration engine supporting Snapshot, Incremental Append, and Exact Mirror modes
 //! with concurrent scan-while-transfer streaming and silent-omission self-healing.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -634,7 +634,7 @@ where
 
             let unit_done_files = AtomicU64::new(0);
             let unit_done_bytes = AtomicU64::new(0);
-            let mut unit_error_skips = unit.scan_skips;
+            let unit_error_skips = AtomicU64::new(unit.scan_skips);
 
             emit(CoreEvent::QueueItemUpdated {
                 run_id: Some(run_id.clone()),
@@ -647,7 +647,7 @@ where
                 total_bytes: unit.transfer_bytes,
                 skipped_unchanged_files: unit.skipped_unchanged_files,
                 skipped_unchanged_bytes: unit.skipped_unchanged_bytes,
-                error_skips: unit_error_skips,
+                error_skips: unit_error_skips.load(Ordering::Relaxed),
                 current_file: Some(unit.id.clone()),
             });
 
@@ -658,6 +658,7 @@ where
 
                 let unit_base_f = unit_done_files.load(Ordering::Relaxed);
                 let unit_base_b = unit_done_bytes.load(Ordering::Relaxed);
+                let base_err_skips = unit_error_skips.load(Ordering::Relaxed);
                 let dir_total_bytes = dir_action.total_bytes;
                 let dir_total_files = dir_action.file_count;
 
@@ -702,7 +703,7 @@ where
                                 total_bytes: unit.transfer_bytes,
                                 skipped_unchanged_files: unit.skipped_unchanged_files,
                                 skipped_unchanged_bytes: unit.skipped_unchanged_bytes,
-                                error_skips: unit_error_skips,
+                                error_skips: base_err_skips,
                                 current_file: Some(tick.item),
                             });
                         },
@@ -742,7 +743,7 @@ where
                                 detail: Some(retry.error_output),
                             };
                             if !skipped.is_expected_system_skip() {
-                                unit_error_skips += 1;
+                                unit_error_skips.fetch_add(1, Ordering::Relaxed);
                             }
                             emit(CoreEvent::ItemSkipped {
                                 run_id: Some(run_id.clone()),
@@ -777,7 +778,7 @@ where
                         total_bytes: unit.transfer_bytes,
                         skipped_unchanged_files: unit.skipped_unchanged_files,
                         skipped_unchanged_bytes: unit.skipped_unchanged_bytes,
-                        error_skips: unit_error_skips,
+                        error_skips: unit_error_skips.load(Ordering::Relaxed),
                         current_file: Some(dir_action.remote_dir.to_string()),
                     });
                 } else {
@@ -791,12 +792,14 @@ where
                         ),
                         timestamp: Utc::now(),
                     });
+                    let expected_refs: Vec<&crate::planner::FilePullAction> =
+                        dir_action.expected_files.iter().collect();
                     let iso = pull_dir_with_isolation(
                         backend,
                         &device.serial,
                         &dir_action.remote_dir,
                         &dir_action.local_dir,
-                        &dir_action.expected_files,
+                        &expected_refs,
                         run_id,
                         &progress,
                         &unit.id,
@@ -807,17 +810,13 @@ where
                         unit.transfer_bytes,
                         unit.skipped_unchanged_files,
                         unit.skipped_unchanged_bytes,
+                        &unit_error_skips,
                         cancel,
                         emit,
                     )
                     .await?;
                     isolated_error_dirs += iso.nested_isolated_dirs;
                     fast_dir_streams += iso.nested_fast_streams;
-                    unit_error_skips += iso
-                        .skipped
-                        .iter()
-                        .filter(|s| !s.is_expected_system_skip())
-                        .count() as u64;
                     transfer_skipped.extend(iso.skipped);
                 }
             }
@@ -849,7 +848,7 @@ where
                     unit.transfer_bytes,
                     unit.skipped_unchanged_files,
                     unit.skipped_unchanged_bytes,
-                    unit_error_skips,
+                    unit_error_skips.load(Ordering::Relaxed),
                     cancel,
                     emit,
                 )
@@ -876,7 +875,7 @@ where
                         total_bytes: unit.transfer_bytes,
                         skipped_unchanged_files: unit.skipped_unchanged_files,
                         skipped_unchanged_bytes: unit.skipped_unchanged_bytes,
-                        error_skips: unit_error_skips,
+                        error_skips: unit_error_skips.load(Ordering::Relaxed),
                         current_file: Some(action.remote.path.to_string()),
                     });
                 } else {
@@ -889,7 +888,7 @@ where
                         detail: Some(outcome.error_output),
                     };
                     if !skipped.is_expected_system_skip() {
-                        unit_error_skips += 1;
+                        unit_error_skips.fetch_add(1, Ordering::Relaxed);
                     }
                     emit(CoreEvent::ItemSkipped {
                         run_id: Some(run_id.clone()),
@@ -901,7 +900,8 @@ where
                 }
             }
 
-            let final_status = if unit_error_skips > 0 {
+            let final_error_skips = unit_error_skips.load(Ordering::Relaxed);
+            let final_status = if final_error_skips > 0 {
                 "completed_with_skips"
             } else {
                 "completed"
@@ -917,7 +917,7 @@ where
                 total_bytes: unit.transfer_bytes,
                 skipped_unchanged_files: unit.skipped_unchanged_files,
                 skipped_unchanged_bytes: unit.skipped_unchanged_bytes,
-                error_skips: unit_error_skips,
+                error_skips: final_error_skips,
                 current_file: None,
             });
         }
@@ -1366,13 +1366,40 @@ struct IsolationOutcome {
     skipped: Vec<SkippedEntry>,
 }
 
+/// Returns `true` if `local_path` already landed cleanly from an aborted parent `adb pull -a`
+/// during this run (matching exact byte length and mtime within FAT/exFAT 2-second granularity).
+fn file_already_landed_intact(
+    local_path: &Path,
+    expected_size: u64,
+    expected_mtime_secs: i64,
+) -> bool {
+    let Ok(meta) = fs::metadata(local_path) else {
+        return false;
+    };
+    if !meta.is_file() || meta.len() != expected_size {
+        return false;
+    }
+    if expected_mtime_secs <= 0 {
+        return expected_size > 0;
+    }
+    let Some(local_mtime) = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs() as i64)
+    else {
+        return false;
+    };
+    (local_mtime - expected_mtime_secs).abs() <= 2
+}
+
 #[allow(clippy::too_many_arguments)]
 fn pull_dir_with_isolation<'a, F>(
     backend: &'a dyn DeviceBackend,
     serial: &'a crate::types::DeviceSerial,
     remote_dir: &'a RemotePath,
     local_dir: &'a Path,
-    expected_files: &'a [crate::planner::FilePullAction],
+    expected_files: &'a [&'a crate::planner::FilePullAction],
     run_id: &'a RunId,
     progress: &'a SharedProgress,
     unit_id: &'a str,
@@ -1383,6 +1410,7 @@ fn pull_dir_with_isolation<'a, F>(
     unit_total_bytes: u64,
     unit_unchanged_files: u64,
     unit_unchanged_bytes: u64,
+    unit_error_skips: &'a AtomicU64,
     cancel: &'a CancelToken,
     emit: &'a F,
 ) -> std::pin::Pin<Box<dyn std::future::Future<Output = CoreResult<IsolationOutcome>> + Send + 'a>>
@@ -1397,7 +1425,12 @@ where
             skipped: Vec::new(),
         };
 
-        let listing = match backend.list_dir(serial, remote_dir, cancel).await {
+        if expected_files.is_empty() {
+            fs::create_dir_all(local_dir)?;
+            return Ok(out);
+        }
+
+        let listing = match backend.list_dir_shallow(serial, remote_dir, cancel).await {
             Ok(l) => l,
             Err(CoreError::PermissionDenied { detail, .. }) => {
                 let entry = SkippedEntry {
@@ -1405,6 +1438,9 @@ where
                     reason: SkipReason::PermissionDenied,
                     detail: Some(detail),
                 };
+                if !entry.is_expected_system_skip() {
+                    unit_error_skips.fetch_add(1, Ordering::Relaxed);
+                }
                 emit(CoreEvent::ItemSkipped {
                     run_id: Some(run_id.clone()),
                     path: entry.path.clone(),
@@ -1422,6 +1458,15 @@ where
                     },
                     detail: Some(err.to_string()),
                 };
+                if !entry.is_expected_system_skip() {
+                    unit_error_skips.fetch_add(1, Ordering::Relaxed);
+                }
+                emit(CoreEvent::ItemSkipped {
+                    run_id: Some(run_id.clone()),
+                    path: entry.path.clone(),
+                    reason: entry.reason.clone(),
+                    detail: entry.detail.clone(),
+                });
                 out.skipped.push(entry);
                 return Ok(out);
             }
@@ -1429,8 +1474,37 @@ where
 
         let already_skipped: BTreeSet<RemotePath> =
             listing.skipped.iter().map(|s| s.path.clone()).collect();
+        for sk in &listing.skipped {
+            if !sk.is_expected_system_skip() {
+                unit_error_skips.fetch_add(1, Ordering::Relaxed);
+            }
+            emit(CoreEvent::ItemSkipped {
+                run_id: Some(run_id.clone()),
+                path: sk.path.clone(),
+                reason: sk.reason.clone(),
+                detail: sk.detail.clone(),
+            });
+        }
         out.skipped.extend(listing.skipped);
         fs::create_dir_all(local_dir)?;
+
+        // Partition `expected_files` by immediate child segment in O(N) once per directory level
+        // so looking up descendants for each child directory is O(1) instead of O(N * M).
+        let remote_prefix = remote_dir.as_str();
+        let mut expected_by_child: HashMap<&str, Vec<&crate::planner::FilePullAction>> =
+            HashMap::new();
+        for &exp in expected_files {
+            let rel = exp
+                .remote
+                .path
+                .as_str()
+                .strip_prefix(remote_prefix)
+                .unwrap_or("")
+                .trim_start_matches('/');
+            if let Some(first_seg) = rel.split('/').next().filter(|s| !s.is_empty()) {
+                expected_by_child.entry(first_seg).or_default().push(exp);
+            }
+        }
 
         for child in listing.entries {
             cancel.check()?;
@@ -1440,10 +1514,62 @@ where
             let child_local = local_dir.join(&child.name);
             match child.kind {
                 RemoteEntryKind::File => {
-                    let outcome = backend
-                        .pull_file(serial, &child.path, &child_local, cancel)
+                    let already_intact = file_already_landed_intact(
+                        &child_local,
+                        child.size_bytes,
+                        child.mtime_secs,
+                    );
+                    let succeeded = if already_intact {
+                        true
+                    } else {
+                        let u_base_f = unit_done_files.load(Ordering::Relaxed);
+                        let u_base_b = unit_done_bytes.load(Ordering::Relaxed);
+                        let outcome = pull_file_with_live_progress(
+                            backend,
+                            serial,
+                            &child.path,
+                            &child_local,
+                            child.size_bytes,
+                            run_id,
+                            progress,
+                            unit_id,
+                            unit_label,
+                            u_base_f,
+                            u_base_b,
+                            unit_total_files,
+                            unit_total_bytes,
+                            unit_unchanged_files,
+                            unit_unchanged_bytes,
+                            unit_error_skips.load(Ordering::Relaxed),
+                            cancel,
+                            emit,
+                        )
                         .await?;
-                    if outcome.succeeded {
+                        if outcome.succeeded {
+                            true
+                        } else {
+                            let reason =
+                                outcome.skip_reason.unwrap_or(SkipReason::PermissionDenied);
+                            let skipped = SkippedEntry {
+                                path: child.path.clone(),
+                                reason: reason.clone(),
+                                detail: Some(outcome.error_output),
+                            };
+                            if !skipped.is_expected_system_skip() {
+                                unit_error_skips.fetch_add(1, Ordering::Relaxed);
+                            }
+                            emit(CoreEvent::ItemSkipped {
+                                run_id: Some(run_id.clone()),
+                                path: skipped.path.clone(),
+                                reason,
+                                detail: skipped.detail.clone(),
+                            });
+                            out.skipped.push(skipped);
+                            false
+                        }
+                    };
+
+                    if succeeded {
                         progress.completed_files.fetch_add(1, Ordering::Relaxed);
                         progress
                             .completed_bytes
@@ -1463,94 +1589,201 @@ where
                             total_bytes: unit_total_bytes,
                             skipped_unchanged_files: unit_unchanged_files,
                             skipped_unchanged_bytes: unit_unchanged_bytes,
-                            error_skips: out.skipped.len() as u64,
+                            error_skips: unit_error_skips.load(Ordering::Relaxed),
                             current_file: Some(child.path.to_string()),
                         });
-                    } else {
-                        let reason = outcome.skip_reason.unwrap_or(SkipReason::PermissionDenied);
-                        let skipped = SkippedEntry {
-                            path: child.path.clone(),
-                            reason: reason.clone(),
-                            detail: Some(outcome.error_output),
-                        };
-                        emit(CoreEvent::ItemSkipped {
-                            run_id: Some(run_id.clone()),
-                            path: skipped.path.clone(),
-                            reason,
-                            detail: skipped.detail.clone(),
-                        });
-                        out.skipped.push(skipped);
                     }
                 }
                 RemoteEntryKind::Directory => {
+                    let expected_under = expected_by_child
+                        .get(child.name.as_str())
+                        .map(Vec::as_slice)
+                        .unwrap_or(&[]);
+
+                    // Fast path 0: directory contained zero planned files at scan time (e.g.
+                    // thousands of empty UUID cache folders); create locally with zero ADB overhead.
+                    if expected_under.is_empty() {
+                        fs::create_dir_all(&child_local)?;
+                        continue;
+                    }
+
+                    // Fast path 1: directory already exists locally from the aborted parent
+                    // `adb pull -a` AND every planned file beneath it landed intact; credit
+                    // immediately without re-crawling or re-pulling thousands of subdirs.
+                    if child_local.exists()
+                        && expected_under.iter().all(|exp| {
+                            file_already_landed_intact(
+                                &exp.local_path,
+                                exp.remote.size_bytes,
+                                exp.remote.mtime_secs,
+                            )
+                        })
+                    {
+                        let landed_f = expected_under.len() as u64;
+                        let landed_b: u64 =
+                            expected_under.iter().map(|e| e.remote.size_bytes).sum();
+                        progress
+                            .completed_files
+                            .fetch_add(landed_f, Ordering::Relaxed);
+                        progress
+                            .completed_bytes
+                            .fetch_add(landed_b, Ordering::Relaxed);
+                        let u_f = unit_done_files.fetch_add(landed_f, Ordering::Relaxed) + landed_f;
+                        let u_b = unit_done_bytes.fetch_add(landed_b, Ordering::Relaxed) + landed_b;
+                        progress.emit_global(run_id, child.path.to_string(), emit);
+                        emit(CoreEvent::QueueItemUpdated {
+                            run_id: Some(run_id.clone()),
+                            item_id: unit_id.to_string(),
+                            label: unit_label.to_string(),
+                            status: "transferring".to_string(),
+                            completed_files: u_f,
+                            total_files: unit_total_files,
+                            completed_bytes: u_b,
+                            total_bytes: unit_total_bytes,
+                            skipped_unchanged_files: unit_unchanged_files,
+                            skipped_unchanged_bytes: unit_unchanged_bytes,
+                            error_skips: unit_error_skips.load(Ordering::Relaxed),
+                            current_file: Some(child.path.to_string()),
+                        });
+                        continue;
+                    }
+
+                    // Fast path 2: uncreated subdirectory streams as one persistent `adb pull -a`
+                    // with live in-flight progress forwarded to both global and queue UI events.
                     if !child_local.exists() {
+                        let child_total_files = expected_under.len() as u64;
+                        let child_total_bytes: u64 =
+                            expected_under.iter().map(|e| e.remote.size_bytes).sum();
+                        let unit_base_f = unit_done_files.load(Ordering::Relaxed);
+                        let unit_base_b = unit_done_bytes.load(Ordering::Relaxed);
+                        let base_err_skips = unit_error_skips.load(Ordering::Relaxed);
+
                         let dir_res = backend
-                            .pull_dir_stream(serial, &child.path, &child_local, cancel, &|_| {})
+                            .pull_dir_stream(serial, &child.path, &child_local, cancel, &|tick| {
+                                let in_flight_b = tick
+                                    .bytes_transferred
+                                    .or_else(|| {
+                                        tick.percent.map(|p| {
+                                            child_total_bytes.saturating_mul(u64::from(p)) / 100
+                                        })
+                                    })
+                                    .unwrap_or(0)
+                                    .min(child_total_bytes);
+                                let in_flight_f = tick
+                                    .files_transferred
+                                    .or_else(|| {
+                                        tick.percent.map(|p| {
+                                            child_total_files.saturating_mul(u64::from(p)) / 100
+                                        })
+                                    })
+                                    .unwrap_or(0)
+                                    .min(child_total_files);
+                                progress.emit_global_with_in_flight(
+                                    run_id,
+                                    tick.item.clone(),
+                                    in_flight_f,
+                                    in_flight_b,
+                                    emit,
+                                );
+                                emit(CoreEvent::QueueItemUpdated {
+                                    run_id: Some(run_id.clone()),
+                                    item_id: unit_id.to_string(),
+                                    label: unit_label.to_string(),
+                                    status: "transferring".to_string(),
+                                    completed_files: unit_base_f.saturating_add(in_flight_f),
+                                    total_files: unit_total_files,
+                                    completed_bytes: unit_base_b.saturating_add(in_flight_b),
+                                    total_bytes: unit_total_bytes,
+                                    skipped_unchanged_files: unit_unchanged_files,
+                                    skipped_unchanged_bytes: unit_unchanged_bytes,
+                                    error_skips: base_err_skips,
+                                    current_file: Some(tick.item),
+                                });
+                            })
                             .await?;
                         if dir_res.succeeded {
                             out.nested_fast_streams += 1;
                             // Self-heal any files silently omitted by `adb pull` despite exit 0
                             // (e.g., subdirectories with distinct SELinux labels like `rfsa/adsp`).
-                            let expected_under: Vec<_> = expected_files
-                                .iter()
-                                .filter(|e| e.remote.path.starts_with_path(&child.path))
-                                .collect();
-                            if expected_under.is_empty() {
-                                let (files, bytes) = count_local_tree(&child_local);
-                                progress.completed_files.fetch_add(files, Ordering::Relaxed);
-                                progress.completed_bytes.fetch_add(bytes, Ordering::Relaxed);
-                                unit_done_files.fetch_add(files, Ordering::Relaxed);
-                                unit_done_bytes.fetch_add(bytes, Ordering::Relaxed);
-                            } else {
-                                let mut landed_f = 0u64;
-                                let mut landed_b = 0u64;
-                                for exp in expected_under {
-                                    if exp.local_path.is_file() {
+                            let mut landed_f = 0u64;
+                            let mut landed_b = 0u64;
+                            for &exp in expected_under {
+                                if exp.local_path.is_file() {
+                                    landed_f += 1;
+                                    landed_b = landed_b.saturating_add(exp.remote.size_bytes);
+                                } else {
+                                    cancel.check()?;
+                                    let retry = pull_file_with_live_progress(
+                                        backend,
+                                        serial,
+                                        &exp.remote.path,
+                                        &exp.local_path,
+                                        exp.remote.size_bytes,
+                                        run_id,
+                                        progress,
+                                        unit_id,
+                                        unit_label,
+                                        unit_base_f.saturating_add(landed_f),
+                                        unit_base_b.saturating_add(landed_b),
+                                        unit_total_files,
+                                        unit_total_bytes,
+                                        unit_unchanged_files,
+                                        unit_unchanged_bytes,
+                                        unit_error_skips.load(Ordering::Relaxed),
+                                        cancel,
+                                        emit,
+                                    )
+                                    .await?;
+                                    if retry.succeeded && exp.local_path.is_file() {
                                         landed_f += 1;
                                         landed_b = landed_b.saturating_add(exp.remote.size_bytes);
                                     } else {
-                                        cancel.check()?;
-                                        let retry = backend
-                                            .pull_file(
-                                                serial,
-                                                &exp.remote.path,
-                                                &exp.local_path,
-                                                cancel,
-                                            )
-                                            .await?;
-                                        if retry.succeeded && exp.local_path.is_file() {
-                                            landed_f += 1;
-                                            landed_b =
-                                                landed_b.saturating_add(exp.remote.size_bytes);
-                                        } else {
-                                            let reason = retry
-                                                .skip_reason
-                                                .unwrap_or(SkipReason::PermissionDenied);
-                                            let skipped = SkippedEntry {
-                                                path: exp.remote.path.clone(),
-                                                reason: reason.clone(),
-                                                detail: Some(retry.error_output),
-                                            };
-                                            emit(CoreEvent::ItemSkipped {
-                                                run_id: Some(run_id.clone()),
-                                                path: skipped.path.clone(),
-                                                reason,
-                                                detail: skipped.detail.clone(),
-                                            });
-                                            out.skipped.push(skipped);
+                                        let reason = retry
+                                            .skip_reason
+                                            .unwrap_or(SkipReason::PermissionDenied);
+                                        let skipped = SkippedEntry {
+                                            path: exp.remote.path.clone(),
+                                            reason: reason.clone(),
+                                            detail: Some(retry.error_output),
+                                        };
+                                        if !skipped.is_expected_system_skip() {
+                                            unit_error_skips.fetch_add(1, Ordering::Relaxed);
                                         }
+                                        emit(CoreEvent::ItemSkipped {
+                                            run_id: Some(run_id.clone()),
+                                            path: skipped.path.clone(),
+                                            reason,
+                                            detail: skipped.detail.clone(),
+                                        });
+                                        out.skipped.push(skipped);
                                     }
                                 }
-                                progress
-                                    .completed_files
-                                    .fetch_add(landed_f, Ordering::Relaxed);
-                                progress
-                                    .completed_bytes
-                                    .fetch_add(landed_b, Ordering::Relaxed);
-                                unit_done_files.fetch_add(landed_f, Ordering::Relaxed);
-                                unit_done_bytes.fetch_add(landed_b, Ordering::Relaxed);
                             }
+                            progress
+                                .completed_files
+                                .fetch_add(landed_f, Ordering::Relaxed);
+                            progress
+                                .completed_bytes
+                                .fetch_add(landed_b, Ordering::Relaxed);
+                            let u_f =
+                                unit_done_files.fetch_add(landed_f, Ordering::Relaxed) + landed_f;
+                            let u_b =
+                                unit_done_bytes.fetch_add(landed_b, Ordering::Relaxed) + landed_b;
                             progress.emit_global(run_id, child.path.to_string(), emit);
+                            emit(CoreEvent::QueueItemUpdated {
+                                run_id: Some(run_id.clone()),
+                                item_id: unit_id.to_string(),
+                                label: unit_label.to_string(),
+                                status: "transferring".to_string(),
+                                completed_files: u_f,
+                                total_files: unit_total_files,
+                                completed_bytes: u_b,
+                                total_bytes: unit_total_bytes,
+                                skipped_unchanged_files: unit_unchanged_files,
+                                skipped_unchanged_bytes: unit_unchanged_bytes,
+                                error_skips: unit_error_skips.load(Ordering::Relaxed),
+                                current_file: Some(child.path.to_string()),
+                            });
                             continue;
                         }
                     }
@@ -1561,7 +1794,7 @@ where
                         serial,
                         &child.path,
                         &child_local,
-                        expected_files,
+                        expected_under,
                         run_id,
                         progress,
                         unit_id,
@@ -1572,6 +1805,7 @@ where
                         unit_total_bytes,
                         unit_unchanged_files,
                         unit_unchanged_bytes,
+                        unit_error_skips,
                         cancel,
                         emit,
                     )
@@ -1586,21 +1820,6 @@ where
 
         Ok(out)
     })
-}
-
-fn count_local_tree(dir: &Path) -> (u64, u64) {
-    let mut files = 0u64;
-    let mut bytes = 0u64;
-    for entry in walkdir::WalkDir::new(dir)
-        .into_iter()
-        .filter_map(Result::ok)
-    {
-        if entry.file_type().is_file() {
-            files += 1;
-            bytes += entry.metadata().map(|m| m.len()).unwrap_or(0);
-        }
-    }
-    (files, bytes)
 }
 
 #[allow(clippy::too_many_arguments)]
