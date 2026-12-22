@@ -628,8 +628,11 @@ export function WorkbenchView({
       const record = await api.startBackup(req);
       onBackupFinished(record);
       await loadLocalDir(localPath);
+      const liveChangesCount = record.verification?.changed_during_backup?.length ?? 0;
       const verSummary = record.verification
-        ? `${record.verification.matched_files}/${record.verification.remote_files} ${t.historyMatched}`
+        ? liveChangesCount > 0
+          ? `${record.verification.matched_files} ${t.historyMatched} · ${liveChangesCount} ${t.historyLiveCompactSuffix}`
+          : `${record.verification.matched_files}/${record.verification.remote_files} ${t.historyMatched}`
         : `${record.backup?.files_copied ?? 0} ${t.historyCopied}`;
       const finalStatus =
         record.status === "cancelled"

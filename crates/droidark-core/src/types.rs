@@ -851,6 +851,35 @@ pub struct MtimeDrift {
     pub local_mtime_secs: i64,
 }
 
+/// Kind of live source-side mutation detected on the Android device between copy-time scanning
+/// and post-backup independent verification.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LiveChangeKind {
+    /// File existed at copy time, was copied intact, and was later modified on the phone.
+    ModifiedAfterCopy,
+    /// File did not exist during the backup scan and appeared on the phone afterward.
+    CreatedAfterCopy,
+    /// File existed and was copied intact, then disappeared on the phone before verification.
+    RemovedAfterCopy,
+}
+
+/// Informational record of a file that changed on the live Android device after copy-time
+/// scanning (distinct from real transfer omissions or corruption).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LiveDeviceChange {
+    /// Normalized relative path inside the backup root.
+    pub relative_path: NormalizedRelPath,
+    /// Classification of the post-copy phone-side change.
+    pub kind: LiveChangeKind,
+    /// File size on the phone at copy-time scan (`None` when created afterward).
+    pub copy_time_size: Option<u64>,
+    /// File size stored on the host disk (`None` when created after copy).
+    pub local_size: Option<u64>,
+    /// File size on the phone at post-backup verification (`None` when removed afterward).
+    pub verify_time_size: Option<u64>,
+}
+
 /// Overall verification verdict.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -896,6 +925,10 @@ pub struct VerificationReport {
     pub checksum_mismatches: Vec<ChecksumMismatch>,
     /// Informational mtime drifts (`> 2s`) on otherwise byte-exact files.
     pub mtime_drifts: Vec<MtimeDrift>,
+    /// Files confirmed to have changed on the live phone after copy-time scanning
+    /// (modified, newly created, or cleaned up on-device during the backup window).
+    #[serde(default)]
+    pub changed_during_backup: Vec<LiveDeviceChange>,
     /// Paths skipped on device due to permissions or read errors.
     pub skipped_on_device: Vec<SkippedEntry>,
     /// Explicitly excluded paths (virtual FS, duplicate mounts, symlinks).

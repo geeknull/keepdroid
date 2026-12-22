@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
+  Info,
   Monitor,
   RefreshCw,
   ShieldCheck,
@@ -15,7 +16,14 @@ import type { TranslationKeys } from "../i18n/translations";
 import { api, errorMessage } from "../lib/api";
 import { formatBytes, formatDuration, formatIsoDate } from "../lib/format";
 import { effectiveRunTone, isExpectedSystemSkip } from "../lib/skipClassification";
-import type { DeviceInfo, DevicePackageHint, Locale, RunRecord } from "../types/droidark";
+import type {
+  DeviceInfo,
+  DevicePackageHint,
+  LiveChangeKind,
+  LiveDeviceChange,
+  Locale,
+  RunRecord,
+} from "../types/droidark";
 
 interface HistoryViewProps {
   runs: RunRecord[];
@@ -28,7 +36,32 @@ interface HistoryViewProps {
   t: TranslationKeys;
 }
 
-type DetailTab = "summary" | "files" | "skipped" | "excluded" | "markdown";
+type DetailTab = "summary" | "diffs" | "files" | "skipped" | "excluded" | "markdown";
+
+function formatExactBytes(bytes: number): string {
+  return bytes >= 1024 ? `${formatBytes(bytes)} (${bytes} B)` : `${bytes} B`;
+}
+
+function liveChangeBadgeLabel(kind: LiveChangeKind, t: TranslationKeys): string {
+  switch (kind) {
+    case "modified_after_copy":
+      return t.historyLiveTagModified;
+    case "created_after_copy":
+      return t.historyLiveTagCreated;
+    case "removed_after_copy":
+      return t.historyLiveTagRemoved;
+  }
+}
+
+function formatLiveChangeSizes(item: LiveDeviceChange, t: TranslationKeys): string {
+  if (item.kind === "modified_after_copy") {
+    return `${t.historySizeAtCopyLabel} ${formatExactBytes(item.copy_time_size ?? 0)} → ${t.historySizeAtVerifyLabel} ${formatExactBytes(item.verify_time_size ?? 0)}`;
+  }
+  if (item.kind === "created_after_copy") {
+    return `${t.historySizeAtVerifyLabel} ${formatExactBytes(item.verify_time_size ?? 0)}`;
+  }
+  return `${t.historySizeAtCopyLabel} ${formatExactBytes(item.copy_time_size ?? 0)}`;
+}
 
 export function HistoryView({
   runs,
@@ -127,6 +160,47 @@ export function HistoryView({
   const sortedSkippedItems = [...unexpectedSkippedItems, ...expectedSkippedItems];
   const excludedItems =
     activeRun?.verification?.excluded ?? activeRun?.backup?.excluded ?? [];
+
+  const missingItems = activeRun?.verification?.missing_on_local ?? [];
+  const sizeMismatches = activeRun?.verification?.size_mismatches ?? [];
+  const checksumMismatches = activeRun?.verification?.checksum_mismatches ?? [];
+  const extraItems = activeRun?.verification?.extra_on_local ?? [];
+  const liveChanges = activeRun?.verification?.changed_during_backup ?? [];
+  const failureCount =
+    missingItems.length +
+    sizeMismatches.length +
+    checksumMismatches.length +
+    (activeRun?.error_message ? 1 : 0);
+  const diffTabCount = failureCount + liveChanges.length + extraItems.length;
+  const activeTone = activeRun ? effectiveRunTone(activeRun) : "ok";
+
+  const failureBreakdownParts: string[] = [];
+  if (missingItems.length > 0) {
+    failureBreakdownParts.push(`${t.historyMissing} ${missingItems.length}`);
+  }
+  if (sizeMismatches.length > 0) {
+    failureBreakdownParts.push(`${t.historySizeMismatch} ${sizeMismatches.length}`);
+  }
+  if (checksumMismatches.length > 0) {
+    failureBreakdownParts.push(`${t.historyChecksumMismatch} ${checksumMismatches.length}`);
+  }
+
+  const tabs: { id: DetailTab; label: string; emphasis?: "error" | "info" }[] = [
+    { id: "summary", label: t.historyTabSummary },
+    ...(diffTabCount > 0
+      ? [
+          {
+            id: "diffs" as const,
+            label: `${t.historyTabDiffs} (${diffTabCount})`,
+            emphasis: failureCount > 0 ? ("error" as const) : ("info" as const),
+          },
+        ]
+      : []),
+    { id: "files", label: t.historyTabFiles },
+    { id: "skipped", label: `${t.historyTabSkipped} (${skippedItems.length})` },
+    { id: "excluded", label: `${t.historyTabExcluded} (${excludedItems.length})` },
+    { id: "markdown", label: t.historyTabMarkdown },
+  ];
 
   return (
     <div
@@ -277,15 +351,7 @@ export function HistoryView({
                 className="flex gap-5 border-b px-5"
                 style={{ borderColor: "var(--border-hairline)" }}
               >
-                {(
-                  [
-                    { id: "summary" as const, label: t.historyTabSummary },
-                    { id: "files" as const, label: t.historyTabFiles },
-                    { id: "skipped" as const, label: `${t.historyTabSkipped} (${skippedItems.length})` },
-                    { id: "excluded" as const, label: `${t.historyTabExcluded} (${excludedItems.length})` },
-                    { id: "markdown" as const, label: t.historyTabMarkdown },
-                  ]
-                ).map((item) => (
+                {tabs.map((item) => (
                   <button
                     key={item.id}
                     type="button"
@@ -294,8 +360,14 @@ export function HistoryView({
                     }}
                     className={`border-b-2 py-2.5 text-[13px] font-medium ${
                       tab === item.id
-                        ? "border-[var(--accent)] text-[var(--accent-text)]"
-                        : "border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                        ? item.emphasis === "error"
+                          ? "border-red-500 text-red-500"
+                          : "border-[var(--accent)] text-[var(--accent-text)]"
+                        : item.emphasis === "error"
+                          ? "border-transparent text-red-500 hover:text-red-400"
+                          : item.emphasis === "info"
+                            ? "border-transparent text-sky-600 hover:text-sky-500 dark:text-sky-400 dark:hover:text-sky-300"
+                            : "border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                     }`}
                   >
                     {item.label}
@@ -322,39 +394,281 @@ export function HistoryView({
                 )}
                 {tab === "summary" && (
                   <div className="max-w-3xl space-y-5">
+                    {/* Prominent Reason Callout Banner */}
+                    {(activeTone === "error" || failureCount > 0) && (
+                      <div className="rounded-lg border border-red-500/35 bg-red-500/10 p-3.5 text-[13px]">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex items-center gap-2 font-semibold text-red-600 dark:text-red-400">
+                            <XCircle className="h-4 w-4 shrink-0" />
+                            <span>
+                              {activeRun.error_message && failureBreakdownParts.length === 0
+                                ? t.historyBannerErrorTitle
+                                : t.historyBannerFailedTitle}
+                              {failureBreakdownParts.length > 0
+                                ? ` · ${failureBreakdownParts.join(" · ")}`
+                                : ""}
+                            </span>
+                          </div>
+                          {diffTabCount > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setTab("diffs");
+                              }}
+                              className="shrink-0 text-xs font-medium text-red-600 hover:underline dark:text-red-400"
+                            >
+                              {t.historyViewAllDiffs} →
+                            </button>
+                          )}
+                        </div>
+                        {activeRun.error_message && (
+                          <div className="mt-2 break-all font-mono text-xs text-red-700 dark:text-red-300">
+                            {activeRun.error_message}
+                          </div>
+                        )}
+                        {(sizeMismatches.length > 0 ||
+                          missingItems.length > 0 ||
+                          checksumMismatches.length > 0) && (
+                          <div className="mt-2.5 space-y-1.5 border-t border-red-500/20 pt-2.5 font-mono text-xs">
+                            {sizeMismatches.slice(0, 5).map((m) => (
+                              <div
+                                key={`sz:${m.relative_path}`}
+                                className="flex flex-wrap items-baseline justify-between gap-2"
+                              >
+                                <span className="break-all text-red-700 dark:text-red-300">
+                                  {m.relative_path}
+                                </span>
+                                <span className="shrink-0 tabular-nums text-red-600/90 dark:text-red-300/90">
+                                  {t.historySizePhoneLabel} {formatExactBytes(m.remote_size)} ≠{" "}
+                                  {t.historySizeMacLabel} {formatExactBytes(m.local_size)}
+                                </span>
+                              </div>
+                            ))}
+                            {missingItems.slice(0, 5).map((rel) => (
+                              <div
+                                key={`ms:${rel}`}
+                                className="flex flex-wrap items-baseline justify-between gap-2"
+                              >
+                                <span className="break-all text-red-700 dark:text-red-300">
+                                  {rel}
+                                </span>
+                                <span className="shrink-0 font-sans text-red-600/90 dark:text-red-300/90">
+                                  {t.historyMissing}
+                                </span>
+                              </div>
+                            ))}
+                            {checksumMismatches.slice(0, 5).map((c) => (
+                              <div
+                                key={`ck:${c.relative_path}`}
+                                className="flex flex-wrap items-baseline justify-between gap-2"
+                              >
+                                <span className="break-all text-red-700 dark:text-red-300">
+                                  {c.relative_path}
+                                </span>
+                                <span className="shrink-0 font-sans text-red-600/90 dark:text-red-300/90">
+                                  {t.historyChecksumMismatch} ({c.algorithm.toUpperCase()})
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {activeTone === "warning" && failureCount === 0 && (
+                      <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 p-3.5 text-[13px]">
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-2 font-semibold text-amber-700 dark:text-amber-300">
+                            <AlertTriangle className="h-4 w-4 shrink-0" />
+                            <span>
+                              {t.historyBannerWarningTitle}
+                              {unexpectedSkippedItems.length > 0
+                                ? ` · ${unexpectedSkippedItems.length} ${t.historySkipsUnexpectedCount}`
+                                : ""}
+                              {(activeRun.backup?.case_collisions.length ?? 0) > 0
+                                ? ` · ${activeRun.backup?.case_collisions.length ?? 0} ${t.historyCaseCollisions}`
+                                : ""}
+                            </span>
+                          </div>
+                          {unexpectedSkippedItems.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setTab("skipped");
+                              }}
+                              className="shrink-0 text-xs font-medium text-amber-700 hover:underline dark:text-amber-300"
+                            >
+                              {t.historyTabSkipped} →
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {failureCount === 0 && liveChanges.length > 0 && (
+                      <div className="rounded-lg border border-sky-500/30 bg-sky-500/10 p-3.5 text-[13px]">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex items-center gap-2 font-semibold text-sky-700 dark:text-sky-300">
+                            <Info className="h-4 w-4 shrink-0" />
+                            <span>
+                              {t.historyBannerLiveChangeTitle} ({liveChanges.length})
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setTab("diffs");
+                            }}
+                            className="shrink-0 text-xs font-medium text-sky-700 hover:underline dark:text-sky-300"
+                          >
+                            {t.historyViewAllDiffs} →
+                          </button>
+                        </div>
+                        <p className="mt-1.5 text-xs leading-relaxed text-sky-800/90 dark:text-sky-200/85">
+                          {t.historyBannerLiveChangeBody}
+                        </p>
+                        <div className="mt-2 space-y-1 border-t border-sky-500/20 pt-2 font-mono text-xs">
+                          {liveChanges.slice(0, 3).map((item) => (
+                            <div
+                              key={`lc:${item.kind}:${item.relative_path}`}
+                              className="flex flex-wrap items-baseline justify-between gap-2"
+                            >
+                              <span className="break-all text-sky-900 dark:text-sky-100">
+                                {item.relative_path}
+                              </span>
+                              <span className="shrink-0 font-sans text-sky-700 dark:text-sky-300">
+                                {liveChangeBadgeLabel(item.kind, t)} ·{" "}
+                                {formatLiveChangeSizes(item, t)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
                     {activeRun.verification && (
                       <div
                         className="divide-y divide-[var(--border-hairline)] border-y text-sm"
                         style={{ borderColor: "var(--border-hairline)" }}
                       >
-                        {[
+                        {(
                           [
-                            t.historyMatched,
-                            `${activeRun.verification.matched_files} (${formatBytes(activeRun.verification.matched_bytes)})`,
-                          ],
-                          [t.historyMissing, String(activeRun.verification.missing_on_local.length)],
-                          [t.historySizeMismatch, String(activeRun.verification.size_mismatches.length)],
-                          [
-                            t.historyChecksumMismatch,
-                            String(activeRun.verification.checksum_mismatches.length),
-                          ],
-                          [t.historyExtraHost, String(activeRun.verification.extra_on_local.length)],
-                          [
-                            t.historyDeviceSkips,
-                            skippedItems.length === 0
-                              ? "0"
-                              : unexpectedSkippedItems.length === 0
-                                ? `${skippedItems.length}（${t.historySkipsAllExpected}）`
-                                : `${unexpectedSkippedItems.length} ${t.historySkipsUnexpectedCount} · ${expectedSkippedItems.length} ${t.historySkipsExpectedCount}`,
-                          ],
-                        ].map(([label, val]) => (
+                            {
+                              label: t.historyMatched,
+                              val: `${activeRun.verification.matched_files} (${formatBytes(activeRun.verification.matched_bytes)})`,
+                            },
+                            {
+                              label: t.historyMissing,
+                              val: String(missingItems.length),
+                              tone: missingItems.length > 0 ? ("error" as const) : undefined,
+                              onClick:
+                                missingItems.length > 0
+                                  ? () => {
+                                      setTab("diffs");
+                                    }
+                                  : undefined,
+                            },
+                            {
+                              label: t.historySizeMismatch,
+                              val: String(sizeMismatches.length),
+                              tone: sizeMismatches.length > 0 ? ("error" as const) : undefined,
+                              onClick:
+                                sizeMismatches.length > 0
+                                  ? () => {
+                                      setTab("diffs");
+                                    }
+                                  : undefined,
+                            },
+                            {
+                              label: t.historyChecksumMismatch,
+                              val: String(checksumMismatches.length),
+                              tone: checksumMismatches.length > 0 ? ("error" as const) : undefined,
+                              onClick:
+                                checksumMismatches.length > 0
+                                  ? () => {
+                                      setTab("diffs");
+                                    }
+                                  : undefined,
+                            },
+                            ...(liveChanges.length > 0
+                              ? [
+                                  {
+                                    label: t.historyChangedDuringBackup,
+                                    val: String(liveChanges.length),
+                                    tone: "info" as const,
+                                    onClick: () => {
+                                      setTab("diffs");
+                                    },
+                                  },
+                                ]
+                              : []),
+                            {
+                              label: t.historyExtraHost,
+                              val: String(extraItems.length),
+                              onClick:
+                                extraItems.length > 0
+                                  ? () => {
+                                      setTab("diffs");
+                                    }
+                                  : undefined,
+                            },
+                            {
+                              label: t.historyDeviceSkips,
+                              val:
+                                skippedItems.length === 0
+                                  ? "0"
+                                  : unexpectedSkippedItems.length === 0
+                                    ? `${skippedItems.length}（${t.historySkipsAllExpected}）`
+                                    : `${unexpectedSkippedItems.length} ${t.historySkipsUnexpectedCount} · ${expectedSkippedItems.length} ${t.historySkipsExpectedCount}`,
+                              tone:
+                                unexpectedSkippedItems.length > 0
+                                  ? ("warning" as const)
+                                  : undefined,
+                              onClick:
+                                skippedItems.length > 0
+                                  ? () => {
+                                      setTab("skipped");
+                                    }
+                                  : undefined,
+                            },
+                          ]
+                        ).map((row) => (
                           <div
-                            key={label}
-                            className="flex items-center justify-between py-2.5"
+                            key={row.label}
+                            onClick={row.onClick}
+                            className={`flex items-center justify-between py-2.5 ${
+                              row.onClick ? "cursor-pointer hover:bg-[var(--bg-hover)]" : ""
+                            }`}
                             style={{ borderColor: "var(--border-hairline)" }}
                           >
-                            <span style={{ color: "var(--text-secondary)" }}>{label}</span>
-                            <span className="font-medium tabular-nums">{val}</span>
+                            <span
+                              className={
+                                row.tone === "error"
+                                  ? "font-medium text-red-500"
+                                  : row.tone === "info"
+                                    ? "font-medium text-sky-600 dark:text-sky-400"
+                                    : row.tone === "warning"
+                                      ? "font-medium text-amber-600 dark:text-amber-400"
+                                      : ""
+                              }
+                              style={row.tone ? undefined : { color: "var(--text-secondary)" }}
+                            >
+                              {row.label}
+                            </span>
+                            <span
+                              className={`font-medium tabular-nums ${
+                                row.tone === "error"
+                                  ? "font-semibold text-red-500"
+                                  : row.tone === "info"
+                                    ? "text-sky-600 dark:text-sky-400"
+                                    : row.tone === "warning"
+                                      ? "text-amber-600 dark:text-amber-400"
+                                      : ""
+                              }`}
+                            >
+                              {row.val}
+                              {row.onClick ? " ›" : ""}
+                            </span>
                           </div>
                         ))}
                       </div>
@@ -408,6 +722,163 @@ export function HistoryView({
                           ))}
                         </div>
                       </div>
+                    )}
+                  </div>
+                )}
+
+                {tab === "diffs" && (
+                  <div className="max-w-4xl space-y-6 text-[13px]">
+                    {diffTabCount === 0 && (
+                      <div style={{ color: "var(--text-muted)" }}>{t.historyDiffNone}</div>
+                    )}
+
+                    {activeRun.error_message && (
+                      <section className="space-y-2">
+                        <h3 className="font-semibold text-red-500">{t.historyDiffSectionError}</h3>
+                        <pre className="whitespace-pre-wrap break-all rounded-lg border border-red-500/30 bg-red-500/10 p-3 font-mono text-xs text-red-700 dark:text-red-300">
+                          {activeRun.error_message}
+                        </pre>
+                      </section>
+                    )}
+
+                    {missingItems.length > 0 && (
+                      <section className="space-y-1.5">
+                        <h3 className="font-semibold text-red-500">
+                          {t.historyDiffSectionMissing} ({missingItems.length})
+                        </h3>
+                        <div
+                          className="divide-y border-y font-mono text-xs"
+                          style={{ borderColor: "var(--border-hairline)" }}
+                        >
+                          {missingItems.map((rel) => (
+                            <div
+                              key={rel}
+                              className="flex items-center justify-between gap-3 py-2"
+                              style={{ borderColor: "var(--border-hairline)" }}
+                            >
+                              <span className="break-all text-red-600 dark:text-red-400">{rel}</span>
+                              <span className="shrink-0 rounded bg-red-500/12 px-1.5 py-0.5 font-sans text-xs text-red-600 dark:text-red-400">
+                                {t.historyMissing}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </section>
+                    )}
+
+                    {sizeMismatches.length > 0 && (
+                      <section className="space-y-1.5">
+                        <h3 className="font-semibold text-red-500">
+                          {t.historyDiffSectionSize} ({sizeMismatches.length})
+                        </h3>
+                        <div
+                          className="divide-y border-y font-mono text-xs"
+                          style={{ borderColor: "var(--border-hairline)" }}
+                        >
+                          {sizeMismatches.map((m) => (
+                            <div
+                              key={m.relative_path}
+                              className="flex flex-wrap items-center justify-between gap-3 py-2"
+                              style={{ borderColor: "var(--border-hairline)" }}
+                            >
+                              <span className="break-all text-red-600 dark:text-red-400">
+                                {m.relative_path}
+                              </span>
+                              <span className="shrink-0 rounded bg-red-500/12 px-2 py-0.5 font-sans text-xs tabular-nums text-red-600 dark:text-red-400">
+                                {t.historySizePhoneLabel} {formatExactBytes(m.remote_size)} ≠{" "}
+                                {t.historySizeMacLabel} {formatExactBytes(m.local_size)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </section>
+                    )}
+
+                    {checksumMismatches.length > 0 && (
+                      <section className="space-y-1.5">
+                        <h3 className="font-semibold text-red-500">
+                          {t.historyDiffSectionChecksum} ({checksumMismatches.length})
+                        </h3>
+                        <div
+                          className="divide-y border-y font-mono text-xs"
+                          style={{ borderColor: "var(--border-hairline)" }}
+                        >
+                          {checksumMismatches.map((c) => (
+                            <div
+                              key={c.relative_path}
+                              className="space-y-1 py-2"
+                              style={{ borderColor: "var(--border-hairline)" }}
+                            >
+                              <div className="break-all text-red-600 dark:text-red-400">
+                                {c.relative_path}
+                              </div>
+                              <div className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                                {c.algorithm.toUpperCase()} · {t.historySizePhoneLabel}:{" "}
+                                {c.remote_digest.slice(0, 16)}… · {t.historySizeMacLabel}:{" "}
+                                {c.local_digest.slice(0, 16)}…
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </section>
+                    )}
+
+                    {liveChanges.length > 0 && (
+                      <section className="space-y-1.5">
+                        <h3 className="font-semibold text-sky-600 dark:text-sky-400">
+                          {t.historyDiffSectionLiveChanges} ({liveChanges.length})
+                        </h3>
+                        <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                          {t.historyBannerLiveChangeBody}
+                        </p>
+                        <div
+                          className="divide-y border-y font-mono text-xs"
+                          style={{ borderColor: "var(--border-hairline)" }}
+                        >
+                          {liveChanges.map((item) => (
+                            <div
+                              key={`${item.kind}:${item.relative_path}`}
+                              className="flex flex-wrap items-center justify-between gap-3 py-2"
+                              style={{ borderColor: "var(--border-hairline)" }}
+                            >
+                              <span className="break-all">{item.relative_path}</span>
+                              <span className="flex shrink-0 items-center gap-2 font-sans text-xs tabular-nums">
+                                <span style={{ color: "var(--text-secondary)" }}>
+                                  {formatLiveChangeSizes(item, t)}
+                                </span>
+                                <span className="rounded bg-sky-500/12 px-1.5 py-0.5 font-medium text-sky-700 dark:text-sky-300">
+                                  {liveChangeBadgeLabel(item.kind, t)}
+                                </span>
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </section>
+                    )}
+
+                    {extraItems.length > 0 && (
+                      <section className="space-y-1.5">
+                        <h3 className="font-semibold" style={{ color: "var(--text-secondary)" }}>
+                          {t.historyDiffSectionExtra} ({extraItems.length})
+                        </h3>
+                        <div
+                          className="divide-y border-y font-mono text-xs"
+                          style={{ borderColor: "var(--border-hairline)" }}
+                        >
+                          {extraItems.map((rel) => (
+                            <div
+                              key={rel}
+                              className="py-2 break-all"
+                              style={{
+                                borderColor: "var(--border-hairline)",
+                                color: "var(--text-secondary)",
+                              }}
+                            >
+                              {rel}
+                            </div>
+                          ))}
+                        </div>
+                      </section>
                     )}
                   </div>
                 )}

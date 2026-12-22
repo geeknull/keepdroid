@@ -21,15 +21,16 @@ use droidark_core::history::HistoryStore;
 use droidark_core::planner::{build_backup_plan, index_local_backup_dir, resolve_local_paths};
 use droidark_core::scanner::{resolve_online_device, scan_device};
 use droidark_core::verify::{
-    reconcile_verification, run_and_record_verification, run_verification,
+    reconcile_verification, reconcile_verification_with_baseline, run_and_record_verification,
+    run_verification,
 };
 use droidark_core::{
     BackupMode, BackupRequest, CancelToken, ChecksumAlgorithm, CoreError, DeviceConnectionKind,
     DeviceInfo, DeviceSerial, DeviceState, ExclusionReason, FilePreview, IncrementalCompareMode,
-    InstalledApp, Locale, MirrorExtraPolicy, NormalizedRelPath, NullEventSink, RemoteFileEntry,
-    RemotePath, RunStatus, ScanScope, SkipReason, StorageHintKind, StorageRootKind,
-    VerificationStatus, VerifyLevel, VerifyRequest, CASE_COLLISIONS_FILE, INSTALLED_APPS_FILE,
-    META_DIR_NAME, REMOVED_DIR_NAME,
+    InstalledApp, LiveChangeKind, Locale, MirrorExtraPolicy, NormalizedRelPath, NullEventSink,
+    RemoteFileEntry, RemotePath, RemoteTreeManifest, RunStatus, ScanScope, SkipReason,
+    StorageHintKind, StorageRootKind, VerificationStatus, VerifyLevel, VerifyRequest,
+    CASE_COLLISIONS_FILE, INSTALLED_APPS_FILE, META_DIR_NAME, REMOVED_DIR_NAME,
 };
 use tempfile::tempdir;
 use unicode_normalization::UnicodeNormalization;
@@ -1198,6 +1199,168 @@ async fn remote_appledouble_and_ds_store_files_verify_and_reuse_incrementally_wh
     assert!(second_ver.extra_on_local.is_empty());
     assert!(target.join(".DS_Store").is_file());
     assert!(target.join("storage/emulated/0/DCIM/._photo.jpg").is_file());
+}
+
+#[test]
+fn three_way_verification_separates_live_phone_changes_from_real_transfer_failures() {
+    let tmp = tempdir().unwrap();
+    let local_dir = tmp.path();
+    let storage_base = local_dir.join("storage/emulated/0");
+    fs::create_dir_all(storage_base.join("Android/data/com.miui.weather2/files")).unwrap();
+    fs::create_dir_all(storage_base.join("Cache")).unwrap();
+    fs::create_dir_all(storage_base.join("DCIM")).unwrap();
+
+    // Copied intact at T1:
+    // - stable.jpg (100 B) stays 100 B at T2
+    // - push_cdata.data (1600 B at T1 -> copied 1600 B -> phone grew to 1700 B at T2)
+    // - transient.tmp (300 B at T1 -> copied 300 B -> phone deleted it before T2)
+    fs::write(storage_base.join("DCIM/stable.jpg"), vec![b'a'; 100]).unwrap();
+    fs::write(
+        storage_base.join("Android/data/com.miui.weather2/files/push_cdata.data"),
+        vec![b'w'; 1600],
+    )
+    .unwrap();
+    fs::write(storage_base.join("Cache/transient.tmp"), vec![b't'; 300]).unwrap();
+
+    let copy_baseline = vec![
+        RemoteFileEntry {
+            path: RemotePath::parse("/storage/emulated/0/DCIM/stable.jpg").unwrap(),
+            size_bytes: 100,
+            mtime_secs: 1_700_000_000,
+        },
+        RemoteFileEntry {
+            path: RemotePath::parse(
+                "/storage/emulated/0/Android/data/com.miui.weather2/files/push_cdata.data",
+            )
+            .unwrap(),
+            size_bytes: 1600,
+            mtime_secs: 1_700_000_000,
+        },
+        RemoteFileEntry {
+            path: RemotePath::parse("/storage/emulated/0/Cache/transient.tmp").unwrap(),
+            size_bytes: 300,
+            mtime_secs: 1_700_000_000,
+        },
+    ];
+
+    // At T2: push_cdata.data grew to 1700 B, transient.tmp was deleted on phone, and a brand-new
+    // file `new_log.txt` (250 B) appeared on phone after the copy-time scan.
+    let verify_remote = RemoteTreeManifest {
+        files: vec![
+            RemoteFileEntry {
+                path: RemotePath::parse("/storage/emulated/0/DCIM/stable.jpg").unwrap(),
+                size_bytes: 100,
+                mtime_secs: 1_700_000_000,
+            },
+            RemoteFileEntry {
+                path: RemotePath::parse(
+                    "/storage/emulated/0/Android/data/com.miui.weather2/files/push_cdata.data",
+                )
+                .unwrap(),
+                size_bytes: 1700,
+                mtime_secs: 1_700_000_420,
+            },
+            RemoteFileEntry {
+                path: RemotePath::parse("/storage/emulated/0/Cache/new_log.txt").unwrap(),
+                size_bytes: 250,
+                mtime_secs: 1_700_000_421,
+            },
+        ],
+        ..RemoteTreeManifest::default()
+    };
+
+    let local_index = index_local_backup_dir(local_dir, &[]);
+    let report = reconcile_verification_with_baseline(
+        &verify_remote,
+        &local_index,
+        local_dir,
+        &ScanScope::AllUserStorage,
+        VerifyLevel::FastStrict,
+        &[],
+        Vec::new(),
+        None,
+        None,
+        Some(&copy_baseline),
+        12,
+    );
+
+    assert_eq!(report.status, VerificationStatus::Passed);
+    assert_eq!(report.matched_files, 1);
+    assert!(report.missing_on_local.is_empty());
+    assert!(report.size_mismatches.is_empty());
+    assert!(report.extra_on_local.is_empty());
+    assert_eq!(report.changed_during_backup.len(), 3);
+    assert!(report.changed_during_backup.iter().any(|c| {
+        c.relative_path.as_str().ends_with("push_cdata.data")
+            && c.kind == LiveChangeKind::ModifiedAfterCopy
+            && c.copy_time_size == Some(1600)
+            && c.local_size == Some(1600)
+            && c.verify_time_size == Some(1700)
+    }));
+    assert!(report.changed_during_backup.iter().any(|c| {
+        c.relative_path.as_str().ends_with("new_log.txt")
+            && c.kind == LiveChangeKind::CreatedAfterCopy
+            && c.copy_time_size.is_none()
+            && c.verify_time_size == Some(250)
+    }));
+    assert!(report.changed_during_backup.iter().any(|c| {
+        c.relative_path.as_str().ends_with("transient.tmp")
+            && c.kind == LiveChangeKind::RemovedAfterCopy
+            && c.local_size == Some(300)
+            && c.verify_time_size.is_none()
+    }));
+
+    // Genuine failures MUST still fail strictly:
+    // - `truncated.bin` was 1600 B at T1 and 1700 B at T2, yet only 900 B landed locally.
+    // - `dropped.bin` existed at T1 (500 B) and T2 (500 B), yet is missing locally.
+    fs::write(storage_base.join("DCIM/truncated.bin"), vec![b'x'; 900]).unwrap();
+    let mut bad_baseline = copy_baseline;
+    bad_baseline.push(RemoteFileEntry {
+        path: RemotePath::parse("/storage/emulated/0/DCIM/truncated.bin").unwrap(),
+        size_bytes: 1600,
+        mtime_secs: 1_700_000_000,
+    });
+    bad_baseline.push(RemoteFileEntry {
+        path: RemotePath::parse("/storage/emulated/0/DCIM/dropped.bin").unwrap(),
+        size_bytes: 500,
+        mtime_secs: 1_700_000_000,
+    });
+    let mut bad_remote = verify_remote;
+    bad_remote.files.push(RemoteFileEntry {
+        path: RemotePath::parse("/storage/emulated/0/DCIM/truncated.bin").unwrap(),
+        size_bytes: 1700,
+        mtime_secs: 1_700_000_420,
+    });
+    bad_remote.files.push(RemoteFileEntry {
+        path: RemotePath::parse("/storage/emulated/0/DCIM/dropped.bin").unwrap(),
+        size_bytes: 500,
+        mtime_secs: 1_700_000_000,
+    });
+
+    let bad_local_index = index_local_backup_dir(local_dir, &[]);
+    let bad_report = reconcile_verification_with_baseline(
+        &bad_remote,
+        &bad_local_index,
+        local_dir,
+        &ScanScope::AllUserStorage,
+        VerifyLevel::FastStrict,
+        &[],
+        Vec::new(),
+        None,
+        None,
+        Some(&bad_baseline),
+        12,
+    );
+    assert_eq!(bad_report.status, VerificationStatus::Failed);
+    assert_eq!(bad_report.size_mismatches.len(), 1);
+    assert!(bad_report.size_mismatches[0]
+        .relative_path
+        .as_str()
+        .ends_with("truncated.bin"));
+    assert_eq!(bad_report.missing_on_local.len(), 1);
+    assert!(bad_report.missing_on_local[0]
+        .as_str()
+        .ends_with("dropped.bin"));
 }
 
 fn create_zip_with_entry(zip_path: &Path, entry_name: &str, data: &[u8]) {

@@ -11,7 +11,7 @@ use crate::config::ConfigStore;
 use crate::error::{CoreError, CoreResult};
 use crate::events::CoreEvent;
 use crate::i18n::{format_bytes, Locale};
-use crate::types::{ExclusionReason, RunId, RunRecord, VerificationStatus};
+use crate::types::{ExclusionReason, LiveChangeKind, RunId, RunRecord, VerificationStatus};
 
 /// Per-run ledger store shared between CLI and Desktop.
 #[derive(Clone, Debug)]
@@ -364,9 +364,45 @@ pub fn render_markdown_report(record: &RunRecord, locale: Locale) -> String {
         ));
         out.push_str(&format!(
             "- **{}**: {}\n",
+            locale.pick("Changed on phone after copy", "复制后手机端变动"),
+            v.changed_during_backup.len()
+        ));
+        out.push_str(&format!(
+            "- **{}**: {}\n",
             locale.pick("Device-side skips", "设备端无权限跳过"),
             v.skipped_on_device.len()
         ));
+
+        if !v.changed_during_backup.is_empty() {
+            out.push_str(&format!(
+                "\n### {} ({})\n\n",
+                locale.pick(
+                    "Changed on Phone After Copy (Not an Error)",
+                    "复制后手机端变动（非失败）"
+                ),
+                v.changed_during_backup.len()
+            ));
+            for c in &v.changed_during_backup {
+                let kind_label = match c.kind {
+                    LiveChangeKind::ModifiedAfterCopy => {
+                        locale.pick("modified after copy", "复制后更新")
+                    }
+                    LiveChangeKind::CreatedAfterCopy => {
+                        locale.pick("created after scan", "复制后新增")
+                    }
+                    LiveChangeKind::RemovedAfterCopy => {
+                        locale.pick("removed on phone after copy", "复制后手机已清理")
+                    }
+                };
+                let sizes = match (c.copy_time_size, c.verify_time_size) {
+                    (Some(before), Some(after)) => format!(" ({before} B -> {after} B)"),
+                    (None, Some(after)) => format!(" ({after} B)"),
+                    (Some(before), None) => format!(" ({before} B)"),
+                    (None, None) => String::new(),
+                };
+                out.push_str(&format!("- `{}` [{kind_label}]{sizes}\n", c.relative_path));
+            }
+        }
 
         if !v.missing_on_local.is_empty() {
             out.push_str(&format!(

@@ -268,6 +268,19 @@ export interface MtimeDrift {
   local_mtime_secs: number;
 }
 
+export type LiveChangeKind =
+  | "modified_after_copy"
+  | "created_after_copy"
+  | "removed_after_copy";
+
+export interface LiveDeviceChange {
+  relative_path: string;
+  kind: LiveChangeKind;
+  copy_time_size: number | null;
+  local_size: number | null;
+  verify_time_size: number | null;
+}
+
 export type VerificationStatus = "passed" | "passed_with_skipped" | "failed";
 
 export interface VerificationReport {
@@ -286,6 +299,7 @@ export interface VerificationReport {
   size_mismatches: SizeMismatch[];
   checksum_mismatches: ChecksumMismatch[];
   mtime_drifts: MtimeDrift[];
+  changed_during_backup?: LiveDeviceChange[];
   skipped_on_device: SkippedEntry[];
   excluded: ExcludedPath[];
   resolved_case_collisions: CaseCollisionRecord[];

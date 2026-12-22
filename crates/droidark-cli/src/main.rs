@@ -1071,8 +1071,17 @@ fn print_run_summary(record: &droidark_core::RunRecord, locale: Locale) {
         }
     }
     if let Some(v) = &record.verification {
+        let live_note = if v.changed_during_backup.is_empty() {
+            String::new()
+        } else {
+            format!(
+                ", {} {}",
+                v.changed_during_backup.len(),
+                locale.pick("changed on phone after copy", "复制后手机端变动")
+            )
+        };
         println!(
-            "{}: {:?} ({}/{} {}, {} {}, {} {}, {} {}, {} {})",
+            "{}: {:?} ({}/{} {}, {} {}, {} {}, {} {}, {} {}{live_note})",
             locale.pick("Verification", "独立校验"),
             v.status,
             v.matched_files,

@@ -31,7 +31,7 @@ use crate::types::{
     ScanScope, SkipReason, SkippedEntry, VerificationStatus, VerifyRequest, CASE_COLLISIONS_FILE,
     META_DIR_NAME, REMOVED_DIR_NAME,
 };
-use crate::verify::{hash_local_file, load_case_collisions, run_verification};
+use crate::verify::{hash_local_file, load_case_collisions, run_post_backup_verification};
 
 /// Resolves and validates the concrete host destination path for a [`BackupMode`].
 pub fn resolve_backup_destination(mode: &BackupMode, device: &DeviceInfo) -> CoreResult<PathBuf> {
@@ -1035,7 +1035,7 @@ where
         duration_ms: transfer_start.elapsed().as_millis() as u64,
     };
 
-    // 5. Optional independent post-backup verification.
+    // 5. Optional independent post-backup verification (3-way reconciled with copy-time manifest).
     let verification = if request.verify_after_backup {
         let verify_req = VerifyRequest {
             serial: device.serial.clone(),
@@ -1045,7 +1045,17 @@ where
             known_skipped: all_skipped,
             locale: request.locale,
         };
-        Some(run_verification(backend, device, &verify_req, cancel, &sink_adapter).await?)
+        Some(
+            run_post_backup_verification(
+                backend,
+                device,
+                &verify_req,
+                &combined_manifest.files,
+                cancel,
+                &sink_adapter,
+            )
+            .await?,
+        )
     } else {
         None
     };

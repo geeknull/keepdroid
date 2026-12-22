@@ -21,10 +21,11 @@ use crate::planner::{
 };
 use crate::scanner::{dedup_excluded, dedup_skipped, scan_device};
 use crate::types::{
-    CaseCollisionRecord, ChecksumAlgorithm, ChecksumMismatch, DeviceInfo, MtimeDrift,
-    NormalizedRelPath, RemotePath, RemoteTreeManifest, RunId, RunKind, RunRecord, RunStatus,
-    ScanScope, SizeMismatch, SkippedEntry, VerificationReport, VerificationStatus, VerifyLevel,
-    VerifyRequest, CASE_COLLISIONS_FILE, META_DIR_NAME,
+    CaseCollisionRecord, ChecksumAlgorithm, ChecksumMismatch, DeviceInfo, LiveChangeKind,
+    LiveDeviceChange, MtimeDrift, NormalizedRelPath, RemoteFileEntry, RemotePath,
+    RemoteTreeManifest, RunId, RunKind, RunRecord, RunStatus, ScanScope, SizeMismatch,
+    SkippedEntry, VerificationReport, VerificationStatus, VerifyLevel, VerifyRequest,
+    CASE_COLLISIONS_FILE, META_DIR_NAME,
 };
 
 /// Loads `<local_dir>/_droidark_meta/case-collisions.json` if present.
@@ -136,6 +137,42 @@ pub fn reconcile_verification(
     local_checksums: Option<&BTreeMap<NormalizedRelPath, String>>,
     duration_ms: u64,
 ) -> VerificationReport {
+    reconcile_verification_with_baseline(
+        remote,
+        local,
+        local_dir,
+        scope,
+        level,
+        known_skipped,
+        resolved_case_collisions,
+        remote_checksums,
+        local_checksums,
+        None,
+        duration_ms,
+    )
+}
+
+/// Three-way reconciliation comparing an independent post-backup remote manifest (`T2`) against
+/// both the host disk (`Local`) and an optional copy-time scan manifest (`T1`).
+///
+/// When `copy_baseline` is provided (post-backup verification), files proven to have changed on
+/// the live Android device after copy-time scanning (modified after intact copy, newly created
+/// after scan, or removed on-device after intact copy) are recorded in
+/// [`VerificationReport::changed_during_backup`] rather than triggering a false failure.
+#[allow(clippy::too_many_arguments)]
+pub fn reconcile_verification_with_baseline(
+    remote: &RemoteTreeManifest,
+    local: &LocalTreeIndex,
+    local_dir: &Path,
+    scope: &ScanScope,
+    level: VerifyLevel,
+    known_skipped: &[SkippedEntry],
+    resolved_case_collisions: Vec<CaseCollisionRecord>,
+    remote_checksums: Option<&BTreeMap<RemotePath, String>>,
+    local_checksums: Option<&BTreeMap<NormalizedRelPath, String>>,
+    copy_baseline: Option<&[RemoteFileEntry]>,
+    duration_ms: u64,
+) -> VerificationReport {
     let mut all_skipped = remote.skipped.clone();
     all_skipped.extend(known_skipped.iter().cloned());
     let all_skipped = dedup_skipped(all_skipped);
@@ -144,6 +181,14 @@ pub fn reconcile_verification(
         .iter()
         .map(|s| s.path.to_normalized_rel())
         .collect();
+
+    let baseline_map: Option<BTreeMap<NormalizedRelPath, (u64, i64)>> =
+        copy_baseline.map(|files| {
+            files
+                .iter()
+                .map(|f| (f.path.to_normalized_rel(), (f.size_bytes, f.mtime_secs)))
+                .collect()
+        });
 
     let mut remote_map: BTreeMap<NormalizedRelPath, (&RemotePath, u64, i64)> = BTreeMap::new();
     let mut remote_bytes = 0u64;
@@ -174,14 +219,43 @@ pub fn reconcile_verification(
     let mut size_mismatches = Vec::new();
     let mut checksum_mismatches = Vec::new();
     let mut mtime_drifts = Vec::new();
+    let mut changed_during_backup = Vec::new();
 
     for (norm_rel, (remote_path, r_size, r_mtime)) in &remote_map {
         let Some(local_entry) = local.files.get(norm_rel) else {
+            if let Some(base) = &baseline_map {
+                if !base.contains_key(norm_rel) {
+                    changed_during_backup.push(LiveDeviceChange {
+                        relative_path: norm_rel.clone(),
+                        kind: LiveChangeKind::CreatedAfterCopy,
+                        copy_time_size: None,
+                        local_size: None,
+                        verify_time_size: Some(*r_size),
+                    });
+                    continue;
+                }
+            }
             missing_on_local.push(norm_rel.clone());
             continue;
         };
 
         if local_entry.size_bytes != *r_size {
+            if let Some((t1_size, _t1_mtime)) = baseline_map.as_ref().and_then(|b| b.get(norm_rel))
+            {
+                let copied_intact_then_changed = local_entry.size_bytes == *t1_size;
+                let monotonic_live_growth =
+                    local_entry.size_bytes > *t1_size && *r_size > local_entry.size_bytes;
+                if copied_intact_then_changed || monotonic_live_growth {
+                    changed_during_backup.push(LiveDeviceChange {
+                        relative_path: norm_rel.clone(),
+                        kind: LiveChangeKind::ModifiedAfterCopy,
+                        copy_time_size: Some(*t1_size),
+                        local_size: Some(local_entry.size_bytes),
+                        verify_time_size: Some(*r_size),
+                    });
+                    continue;
+                }
+            }
             size_mismatches.push(SizeMismatch {
                 relative_path: norm_rel.clone(),
                 remote_size: *r_size,
@@ -195,6 +269,20 @@ pub fn reconcile_verification(
             let l_hash = local_checksums.and_then(|m| m.get(norm_rel));
             if let (Some(rh), Some(lh)) = (r_hash, l_hash) {
                 if rh != lh {
+                    if let Some((t1_size, t1_mtime)) =
+                        baseline_map.as_ref().and_then(|b| b.get(norm_rel))
+                    {
+                        if local_entry.size_bytes == *t1_size && *r_mtime > *t1_mtime {
+                            changed_during_backup.push(LiveDeviceChange {
+                                relative_path: norm_rel.clone(),
+                                kind: LiveChangeKind::ModifiedAfterCopy,
+                                copy_time_size: Some(*t1_size),
+                                local_size: Some(local_entry.size_bytes),
+                                verify_time_size: Some(*r_size),
+                            });
+                            continue;
+                        }
+                    }
                     checksum_mismatches.push(ChecksumMismatch {
                         relative_path: norm_rel.clone(),
                         algorithm,
@@ -219,8 +307,20 @@ pub fn reconcile_verification(
     }
 
     let mut extra_on_local = Vec::new();
-    for norm_rel in local.files.keys() {
+    for (norm_rel, local_entry) in &local.files {
         if !remote_map.contains_key(norm_rel) && !is_host_metadata_noise_path(norm_rel.as_str()) {
+            if let Some((t1_size, _)) = baseline_map.as_ref().and_then(|b| b.get(norm_rel)) {
+                if local_entry.size_bytes == *t1_size {
+                    changed_during_backup.push(LiveDeviceChange {
+                        relative_path: norm_rel.clone(),
+                        kind: LiveChangeKind::RemovedAfterCopy,
+                        copy_time_size: Some(*t1_size),
+                        local_size: Some(local_entry.size_bytes),
+                        verify_time_size: None,
+                    });
+                    continue;
+                }
+            }
             extra_on_local.push(norm_rel.clone());
         }
     }
@@ -254,6 +354,7 @@ pub fn reconcile_verification(
         size_mismatches,
         checksum_mismatches,
         mtime_drifts,
+        changed_during_backup,
         skipped_on_device: all_skipped,
         excluded: dedup_excluded(remote.excluded.clone()),
         resolved_case_collisions,
@@ -267,6 +368,30 @@ pub async fn run_verification(
     backend: &dyn DeviceBackend,
     device: &DeviceInfo,
     request: &VerifyRequest,
+    cancel: &CancelToken,
+    sink: &dyn EventSink,
+) -> CoreResult<VerificationReport> {
+    run_verification_inner(backend, device, request, None, cancel, sink).await
+}
+
+/// Executes independent post-backup verification using the backup run's copy-time file list (`T1`)
+/// to distinguish expected live device mutations from genuine transfer omissions or corruption.
+pub async fn run_post_backup_verification(
+    backend: &dyn DeviceBackend,
+    device: &DeviceInfo,
+    request: &VerifyRequest,
+    copy_baseline: &[RemoteFileEntry],
+    cancel: &CancelToken,
+    sink: &dyn EventSink,
+) -> CoreResult<VerificationReport> {
+    run_verification_inner(backend, device, request, Some(copy_baseline), cancel, sink).await
+}
+
+async fn run_verification_inner(
+    backend: &dyn DeviceBackend,
+    device: &DeviceInfo,
+    request: &VerifyRequest,
+    copy_baseline: Option<&[RemoteFileEntry]>,
     cancel: &CancelToken,
     sink: &dyn EventSink,
 ) -> CoreResult<VerificationReport> {
@@ -316,7 +441,7 @@ pub async fn run_verification(
         }
     };
 
-    let report = reconcile_verification(
+    let report = reconcile_verification_with_baseline(
         &detailed.manifest,
         &local_index,
         &request.local_dir,
@@ -326,6 +451,7 @@ pub async fn run_verification(
         collisions,
         remote_checksums.as_ref(),
         local_checksums.as_ref(),
+        copy_baseline,
         start.elapsed().as_millis() as u64,
     );
 
