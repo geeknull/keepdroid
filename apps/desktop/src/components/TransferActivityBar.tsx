@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Check,
@@ -9,6 +9,8 @@ import {
   ExternalLink,
   Folder,
   Loader2,
+  Maximize2,
+  Minimize2,
   Square,
   X,
   XCircle,
@@ -176,6 +178,24 @@ function formatClock(totalSeconds: number): string {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
+const DRAWER_HEIGHT_STORAGE_KEY = "droidark.activityDrawerHeight";
+const DEFAULT_DRAWER_HEIGHT = 240;
+const MIN_DRAWER_HEIGHT = 140;
+
+function readSavedDrawerHeight(): number {
+  try {
+    const raw = window.localStorage.getItem(DRAWER_HEIGHT_STORAGE_KEY);
+    if (!raw) return DEFAULT_DRAWER_HEIGHT;
+    const parsed = Number.parseInt(raw, 10);
+    if (Number.isFinite(parsed) && parsed >= MIN_DRAWER_HEIGHT && parsed <= 900) {
+      return parsed;
+    }
+  } catch {
+    // Ignore storage failures in restricted webview contexts.
+  }
+  return DEFAULT_DRAWER_HEIGHT;
+}
+
 export function TransferActivityBar({
   session,
   telemetry,
@@ -185,16 +205,80 @@ export function TransferActivityBar({
   t,
 }: TransferActivityBarProps) {
   const [expanded, setExpanded] = useState(true);
+  const [maximized, setMaximized] = useState(false);
+  const [drawerHeight, setDrawerHeight] = useState<number>(readSavedDrawerHeight);
+  const [resizing, setResizing] = useState(false);
   const [detailTab, setDetailTab] = useState<"queue" | "logs" | "skipped">("queue");
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [cancelling, setCancelling] = useState(false);
   const activeRowRef = useRef<HTMLLIElement | null>(null);
+  const dragStateRef = useRef<{ startY: number; startHeight: number; latestHeight: number } | null>(
+    null,
+  );
 
   useEffect(() => {
     setCancelling(false);
     setExpanded(true);
+    setMaximized(false);
     setDetailTab("queue");
   }, [session.startedAtMs]);
+
+  useEffect(() => {
+    if (!maximized) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setMaximized(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [maximized]);
+
+  const handleResizePointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (maximized || e.button !== 0) return;
+      e.preventDefault();
+      if (!expanded) {
+        setExpanded(true);
+      }
+      dragStateRef.current = {
+        startY: e.clientY,
+        startHeight: drawerHeight,
+        latestHeight: drawerHeight,
+      };
+      setResizing(true);
+      e.currentTarget.setPointerCapture(e.pointerId);
+    },
+    [drawerHeight, expanded, maximized],
+  );
+
+  const handleResizePointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragStateRef.current;
+    if (!drag) return;
+    const maxAllowed = Math.max(280, Math.floor(window.innerHeight * 0.68));
+    const nextHeight = Math.round(
+      Math.max(MIN_DRAWER_HEIGHT, Math.min(maxAllowed, drag.startHeight + (drag.startY - e.clientY))),
+    );
+    drag.latestHeight = nextHeight;
+    setDrawerHeight(nextHeight);
+  }, []);
+
+  const finishResizeDrag = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragStateRef.current;
+    if (!drag) return;
+    dragStateRef.current = null;
+    setResizing(false);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    try {
+      window.localStorage.setItem(DRAWER_HEIGHT_STORAGE_KEY, String(drag.latestHeight));
+    } catch {
+      // Ignore storage failures.
+    }
+  }, []);
 
   useEffect(() => {
     if (session.status !== "running") return;
@@ -337,14 +421,46 @@ export function TransferActivityBar({
 
   return (
     <div
-      className="shrink-0 border-t"
+      className={
+        maximized
+          ? "absolute inset-0 z-20 flex flex-col overflow-hidden"
+          : "relative shrink-0 border-t"
+      }
       style={{
         backgroundColor: "var(--bg-window)",
         borderColor: "var(--border-strong)",
       }}
     >
+      {/* Top Drag-Resize Handle (Docked Mode) */}
+      {!maximized && (
+        <div
+          role="separator"
+          aria-orientation="horizontal"
+          title={t.actResizeHint}
+          onPointerDown={handleResizePointerDown}
+          onPointerMove={handleResizePointerMove}
+          onPointerUp={finishResizeDrag}
+          onPointerCancel={finishResizeDrag}
+          onDoubleClick={() => {
+            setExpanded(true);
+            setMaximized(true);
+          }}
+          className="group flex h-2.5 w-full cursor-row-resize touch-none select-none items-center justify-center"
+        >
+          <div
+            className={`h-1 w-10 rounded-full transition-colors ${
+              resizing
+                ? "bg-[var(--accent)]"
+                : "bg-[var(--border-strong)] group-hover:bg-[var(--accent)]"
+            }`}
+          />
+        </div>
+      )}
+
       {/* Main Live Status Row */}
-      <div className="space-y-2 px-4 py-2.5">
+      <div
+        className={`shrink-0 space-y-2.5 px-4 ${maximized ? "pb-3 pt-3.5" : "pb-2.5 pt-0.5"}`}
+      >
         <div className="flex flex-wrap items-center justify-between gap-3">
           {/* Left: Status Icon + Title + Step Pipeline */}
           <div className="flex min-w-0 items-center gap-2.5">
@@ -402,7 +518,7 @@ export function TransferActivityBar({
             </div>
           </div>
 
-          {/* Right: Byte-First Live Metrics + Controls */}
+          {/* Right: Byte-First Live Metrics (Docked) + Controls */}
           <div className="flex shrink-0 flex-wrap items-center gap-3 text-xs tabular-nums">
             {globalPercent !== null ? (
               <span className="font-semibold" style={{ color: "var(--text-primary)" }}>
@@ -416,36 +532,40 @@ export function TransferActivityBar({
               )
             )}
 
-            {(completedBytes > 0 || totalBytes > 0) && (
+            {!maximized && (completedBytes > 0 || totalBytes > 0) && (
               <span style={{ color: "var(--text-secondary)" }}>
                 {formatBytes(completedBytes)} /{" "}
-                {scanningActive ? `${t.actDiscoveredPrefix} ${formatBytes(totalBytes)}+` : formatBytes(totalBytes)}
+                {scanningActive
+                  ? `${t.actDiscoveredPrefix} ${formatBytes(totalBytes)}+`
+                  : formatBytes(totalBytes)}
               </span>
             )}
 
-            {totalFiles > 0 && (
+            {!maximized && totalFiles > 0 && (
               <span style={{ color: "var(--text-secondary)" }}>
                 {completedFiles}/{totalFiles}
                 {scanningActive ? "+" : ""} {t.actFilesUnit}
               </span>
             )}
 
-            {unchangedFiles > 0 && (
+            {!maximized && unchangedFiles > 0 && (
               <span style={{ color: "var(--text-muted)" }}>
                 {t.actUnchangedSkippedPrefix} {formatBytes(unchangedBytes)} ({unchangedFiles})
               </span>
             )}
 
-            {speedBps > 512 && session.status === "running" && !showStallNotice && (
+            {!maximized && speedBps > 512 && session.status === "running" && !showStallNotice && (
               <span className="font-medium text-[var(--accent-text)]">
                 {formatBytes(Math.round(speedBps))}/s
               </span>
             )}
 
-            <span style={{ color: "var(--text-muted)" }}>
-              {formatClock(elapsedSecs)}
-              {remainingSecs !== null ? ` · ${t.actEtaPrefix} ${formatClock(remainingSecs)}` : ""}
-            </span>
+            {!maximized && (
+              <span style={{ color: "var(--text-muted)" }}>
+                {formatClock(elapsedSecs)}
+                {remainingSecs !== null ? ` · ${t.actEtaPrefix} ${formatClock(remainingSecs)}` : ""}
+              </span>
+            )}
 
             {unexpectedSkippedCount > 0 && (
               <button
@@ -477,7 +597,34 @@ export function TransferActivityBar({
             <button
               type="button"
               onClick={() => {
-                setExpanded((v) => !v);
+                if (maximized) {
+                  setMaximized(false);
+                } else {
+                  setExpanded(true);
+                  setMaximized(true);
+                }
+              }}
+              className="flex items-center gap-1 rounded px-2 py-1 hover:bg-[var(--bg-hover)]"
+              style={{ color: "var(--text-secondary)" }}
+              title={maximized ? t.actRestore : t.actMaximize}
+            >
+              {maximized ? (
+                <Minimize2 className="h-3.5 w-3.5" />
+              ) : (
+                <Maximize2 className="h-3.5 w-3.5" />
+              )}
+              <span>{maximized ? t.actRestore : t.actMaximize}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (maximized) {
+                  setMaximized(false);
+                  setExpanded(false);
+                } else {
+                  setExpanded((v) => !v);
+                }
               }}
               className="flex items-center gap-1 rounded px-2 py-1 hover:bg-[var(--bg-hover)]"
               style={{ color: "var(--text-secondary)" }}
@@ -538,7 +685,7 @@ export function TransferActivityBar({
 
         {/* Global Progress Bar */}
         <div
-          className="h-1.5 w-full overflow-hidden rounded-full"
+          className={`${maximized ? "h-2" : "h-1.5"} w-full overflow-hidden rounded-full`}
           style={{ backgroundColor: "var(--bg-subtle)" }}
         >
           {globalPercent !== null ? (
@@ -567,26 +714,89 @@ export function TransferActivityBar({
 
         {/* Live Current File Line or Heartbeat Stall Alert */}
         {showStallNotice ? (
-          <div className="flex items-center justify-between gap-3 rounded bg-amber-500/10 px-2.5 py-1 text-xs text-amber-600 dark:text-amber-400">
+          <div className="flex items-center justify-between gap-3 rounded bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-600 dark:text-amber-400">
             <span className="flex items-center gap-1.5 font-medium">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
               {t.actStallNotice} {idleSecs} {t.actStallHint}
             </span>
             <span className="min-w-0 truncate font-mono opacity-80">{currentItemDisplay}</span>
           </div>
-        ) : (
+        ) : !maximized ? (
           <div
-            className="flex items-center justify-between gap-4 text-xs"
+            className="flex items-center justify-between gap-4 text-[13px]"
             style={{ color: "var(--text-secondary)" }}
           >
             <span className="shrink-0 font-medium">{activeHeadline}</span>
             <span
-              className="min-w-0 truncate font-mono"
+              className="min-w-0 truncate font-mono text-xs"
               style={{ color: "var(--text-muted)" }}
               title={currentItemDisplay}
             >
               {currentItemDisplay}
             </span>
+          </div>
+        ) : null}
+
+        {/* Expanded Live Summary Strip (Maximized Mode Only) */}
+        {maximized && (
+          <div
+            className="grid grid-cols-1 gap-3 rounded-lg border px-3.5 py-3 md:grid-cols-3"
+            style={{
+              backgroundColor: "var(--bg-surface)",
+              borderColor: "var(--border-hairline)",
+            }}
+          >
+            <div className="min-w-0 space-y-1">
+              <div className="text-xs" style={{ color: "var(--text-muted)" }}>
+                {t.actMetricProgress}
+              </div>
+              <div className="text-[15px] font-semibold tabular-nums">
+                {formatBytes(completedBytes)} /{" "}
+                {scanningActive
+                  ? `${t.actDiscoveredPrefix} ${formatBytes(totalBytes)}+`
+                  : formatBytes(totalBytes)}
+              </div>
+              <div className="text-xs tabular-nums" style={{ color: "var(--text-secondary)" }}>
+                {completedFiles}/{totalFiles}
+                {scanningActive ? "+" : ""} {t.actFilesUnit}
+                {unchangedFiles > 0
+                  ? ` · ${t.actUnchangedSkippedPrefix} ${formatBytes(unchangedBytes)} (${unchangedFiles})`
+                  : ""}
+              </div>
+            </div>
+
+            <div className="min-w-0 space-y-1">
+              <div className="text-xs" style={{ color: "var(--text-muted)" }}>
+                {t.actMetricSpeed}
+              </div>
+              <div className="text-[15px] font-semibold tabular-nums">
+                {session.status === "running"
+                  ? speedBps > 512 && !showStallNotice
+                    ? `${formatBytes(Math.round(speedBps))}/s`
+                    : t.actSpeedIdle
+                  : speedBps > 512
+                    ? `${formatClock(elapsedSecs)} · ${formatBytes(Math.round(speedBps))}/s`
+                    : formatClock(elapsedSecs)}
+              </div>
+              <div className="truncate text-xs tabular-nums" style={{ color: "var(--text-secondary)" }} title={activeHeadline}>
+                {session.status === "running"
+                  ? `${formatClock(elapsedSecs)}${remainingSecs !== null ? ` · ${t.actEtaPrefix} ${formatClock(remainingSecs)}` : ""} · ${activeHeadline}`
+                  : activeHeadline}
+              </div>
+            </div>
+
+            <div className="min-w-0 space-y-1">
+              <div className="text-xs" style={{ color: "var(--text-muted)" }}>
+                {t.actMetricCurrent}
+              </div>
+              <div
+                className="line-clamp-2 break-all font-mono text-xs leading-relaxed"
+                style={{ color: "var(--text-primary)" }}
+                title={currentItemDisplay}
+              >
+                {currentItemDisplay}
+              </div>
+            </div>
           </div>
         )}
       </div>
@@ -594,55 +804,60 @@ export function TransferActivityBar({
       {/* Expandable Live Directory Queue / Logs / Skipped Drawer */}
       {expanded && (
         <div
-          className="border-t px-4 py-2"
+          className={`flex flex-col border-t px-4 py-2.5 ${maximized ? "min-h-0 flex-1" : ""}`}
           style={{
             backgroundColor: "var(--bg-surface)",
             borderColor: "var(--border-hairline)",
           }}
         >
-          <div className="mb-2 flex items-center gap-2 text-xs">
-            <button
-              type="button"
-              onClick={() => {
-                setDetailTab("queue");
-              }}
-              className={`rounded px-2 py-0.5 font-medium ${
-                detailTab === "queue"
-                  ? "bg-[var(--bg-subtle)] text-[var(--text-primary)]"
-                  : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-              }`}
-            >
-              {t.actTabQueue} ({doneQueueCount}/{queue.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setDetailTab("logs");
-              }}
-              className={`rounded px-2 py-0.5 font-medium ${
-                detailTab === "logs"
-                  ? "bg-[var(--bg-subtle)] text-[var(--text-primary)]"
-                  : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-              }`}
-            >
-              {t.actTabLogs} ({logs.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setDetailTab("skipped");
-              }}
-              className={`rounded px-2 py-0.5 font-medium ${
-                detailTab === "skipped"
-                  ? "bg-[var(--bg-subtle)] text-[var(--text-primary)]"
-                  : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-              }`}
-            >
-              {t.actTabSkipped} ({skippedTotalCount})
-            </button>
+          <div className="mb-2 flex shrink-0 items-center justify-between gap-2 text-[13px]">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setDetailTab("queue");
+                }}
+                className={`rounded px-2.5 py-1 font-medium ${
+                  detailTab === "queue"
+                    ? "bg-[var(--bg-subtle)] text-[var(--text-primary)]"
+                    : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                {t.actTabQueue} ({doneQueueCount}/{queue.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDetailTab("logs");
+                }}
+                className={`rounded px-2.5 py-1 font-medium ${
+                  detailTab === "logs"
+                    ? "bg-[var(--bg-subtle)] text-[var(--text-primary)]"
+                    : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                {t.actTabLogs} ({logs.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDetailTab("skipped");
+                }}
+                className={`rounded px-2.5 py-1 font-medium ${
+                  detailTab === "skipped"
+                    ? "bg-[var(--bg-subtle)] text-[var(--text-primary)]"
+                    : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                {t.actTabSkipped} ({skippedTotalCount})
+              </button>
+            </div>
           </div>
 
-          <div className="max-h-40 overflow-y-auto text-xs">
+          <div
+            className={`overflow-y-auto text-[13px] ${maximized ? "min-h-0 flex-1" : ""}`}
+            style={maximized ? undefined : { height: `${drawerHeight}px` }}
+          >
             {detailTab === "queue" &&
               (queue.length === 0 ? (
                 <div className="py-1" style={{ color: "var(--text-muted)" }}>
@@ -693,25 +908,25 @@ export function TransferActivityBar({
                       <li
                         key={item.item_id}
                         ref={isActive ? activeRowRef : null}
-                        className={`flex items-center justify-between gap-3 rounded px-2 py-1.5 ${
+                        className={`flex items-center justify-between gap-3 rounded px-2 py-2 ${
                           isActive ? "bg-[var(--accent-soft)]/50" : ""
                         }`}
                       >
                         <div className="flex min-w-0 items-center gap-2">
                           {item.status === "transferring" || item.status === "scanning" ? (
-                            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--accent-text)]" />
+                            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[var(--accent-text)]" />
                           ) : item.status === "completed" || item.status === "skipped_unchanged" ? (
-                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
                           ) : item.status === "completed_with_skips" ? (
-                            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+                            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-500" />
                           ) : (
                             <Clock
-                              className="h-3.5 w-3.5 shrink-0"
+                              className="h-4 w-4 shrink-0"
                               style={{ color: "var(--text-muted)" }}
                             />
                           )}
                           <Folder
-                            className="h-3.5 w-3.5 shrink-0"
+                            className="h-4 w-4 shrink-0"
                             style={{ color: "var(--text-muted)" }}
                           />
                           <span className="shrink-0 font-medium">{item.label}</span>
@@ -728,16 +943,19 @@ export function TransferActivityBar({
                           )}
                           {item.current_file && item.status === "transferring" && (
                             <span
-                              className="min-w-0 truncate font-mono"
+                              className="min-w-0 truncate font-mono text-xs"
                               style={{ color: "var(--text-muted)" }}
                               title={item.current_file}
                             >
-                              · {item.current_file.split("/").pop()}
+                              ·{" "}
+                              {maximized
+                                ? item.current_file.split("/").slice(-2).join("/")
+                                : item.current_file.split("/").pop()}
                             </span>
                           )}
                         </div>
 
-                        <div className="flex shrink-0 items-center gap-3 tabular-nums">
+                        <div className="flex shrink-0 items-center gap-3.5 tabular-nums">
                           {item.total_bytes > 0 && (
                             <span style={{ color: "var(--text-secondary)" }}>
                               {formatBytes(item.completed_bytes)} / {formatBytes(item.total_bytes)}
@@ -749,9 +967,11 @@ export function TransferActivityBar({
                             </span>
                           )}
                           {item.status === "transferring" && itemPct !== null && (
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex items-center gap-2">
                               <div
-                                className="h-1.5 w-16 overflow-hidden rounded-full"
+                                className={`h-1.5 overflow-hidden rounded-full ${
+                                  maximized ? "w-32" : "w-20"
+                                }`}
                                 style={{ backgroundColor: "var(--bg-subtle)" }}
                               >
                                 <div
@@ -762,13 +982,13 @@ export function TransferActivityBar({
                                   }}
                                 />
                               </div>
-                              <span className="w-8 text-right font-medium text-[var(--accent-text)]">
+                              <span className="w-9 text-right font-medium text-[var(--accent-text)]">
                                 {itemPct}%
                               </span>
                             </div>
                           )}
                           <span
-                            className={`w-20 text-right ${
+                            className={`w-24 text-right ${
                               item.status === "completed" || item.status === "skipped_unchanged"
                                 ? "text-emerald-600 dark:text-emerald-400"
                                 : item.status === "completed_with_skips"
@@ -793,8 +1013,8 @@ export function TransferActivityBar({
                   {t.actNoLogsYet}
                 </div>
               ) : (
-                <ul className="space-y-1 font-mono">
-                  {logs.slice(-50).map((entry, idx) => (
+                <ul className="space-y-1.5 font-mono text-xs">
+                  {logs.slice(-200).map((entry, idx) => (
                     <li
                       key={`${entry.timestamp}-${idx}`}
                       className="flex items-start gap-2 leading-snug"
@@ -824,8 +1044,8 @@ export function TransferActivityBar({
                   {t.actNoSkippedYet}
                 </div>
               ) : (
-                <ul className="space-y-1 font-mono">
-                  {sortedSkipped.slice(0, 120).map((s, idx) => {
+                <ul className="space-y-1.5 font-mono text-xs">
+                  {sortedSkipped.slice(0, 500).map((s, idx) => {
                     const expected = isExpectedSystemSkip(s.path, s.reason);
                     return (
                       <li key={`${s.path}-${idx}`} className="flex items-center justify-between gap-3">
