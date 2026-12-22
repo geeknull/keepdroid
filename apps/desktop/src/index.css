@@ -67,19 +67,25 @@ body,
   font-variant-numeric: tabular-nums;
 }
 
-@keyframes droidark-indeterminate {
+@keyframes droidark-calm-sheen {
   0% {
-    transform: translateX(-100%);
+    background-position: 200% 0;
   }
   100% {
-    transform: translateX(340%);
+    background-position: -200% 0;
   }
 }
 
-.animate-indeterminate-bar {
-  width: 30%;
-  will-change: transform;
-  animation: droidark-indeterminate 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+.scanning-bar-calm {
+  background-color: color-mix(in srgb, var(--accent) 42%, transparent);
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.22) 50%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  animation: droidark-calm-sheen 3.8s linear infinite;
 }
 
 ::-webkit-scrollbar {

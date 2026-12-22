@@ -324,7 +324,7 @@ where
     let case_insensitive_host = detect_volume_case_insensitive(dest_dir);
 
     let progress = SharedProgress::new();
-    let (tx, mut rx) = mpsc::channel::<ScannedUnit>(6);
+    let (tx, mut rx) = mpsc::unbounded_channel::<ScannedUnit>();
     let prune_paths = &mount_plan.prune_paths;
     let plan_mode_for_unit = BackupMode::IncrementalAppend {
         target_dir: dest_dir.to_path_buf(),
@@ -385,9 +385,23 @@ where
                             cancel,
                             &|f_count, b_count, latest| {
                                 emit(CoreEvent::ScanProgress {
-                                    current_path: latest,
+                                    current_path: latest.clone(),
                                     files_discovered: base_disc_files.saturating_add(f_count),
                                     bytes_discovered: base_disc_bytes.saturating_add(b_count),
+                                });
+                                emit(CoreEvent::QueueItemUpdated {
+                                    run_id: Some(run_id.clone()),
+                                    item_id: unit.id.clone(),
+                                    label: unit.label.clone(),
+                                    status: "scanning".to_string(),
+                                    completed_files: 0,
+                                    total_files: f_count,
+                                    completed_bytes: 0,
+                                    total_bytes: b_count,
+                                    skipped_unchanged_files: 0,
+                                    skipped_unchanged_bytes: 0,
+                                    error_skips: 0,
+                                    current_file: Some(latest.to_string()),
                                 });
                             },
                         )
@@ -551,11 +565,8 @@ where
                 scan_skips: unit_scan_unexpected_skips,
             };
 
-            let send_res = tokio::select! {
-                _ = cancel.cancelled() => return Err(CoreError::Cancelled),
-                res = tx.send(scanned) => res,
-            };
-            if send_res.is_err() {
+            cancel.check()?;
+            if tx.send(scanned).is_err() {
                 break;
             }
         }

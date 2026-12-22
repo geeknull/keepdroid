@@ -760,7 +760,7 @@ async fn files_download_batch(
         }
 
         let dest_root = PathBuf::from(&local_dest_dir);
-        let (tx, mut rx) = tokio::sync::mpsc::channel::<PlannedDownload>(4);
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<PlannedDownload>();
 
         let producer = async {
             let mut disc_f = 0u64;
@@ -795,9 +795,23 @@ async fn files_download_batch(
                             &token,
                             &|f_c, b_c, latest| {
                                 emit(CoreEvent::ScanProgress {
-                                    current_path: latest,
+                                    current_path: latest.clone(),
                                     files_discovered: base_df.saturating_add(f_c),
                                     bytes_discovered: base_db.saturating_add(b_c),
+                                });
+                                emit(CoreEvent::QueueItemUpdated {
+                                    run_id: None,
+                                    item_id: item.remote_path.clone(),
+                                    label: item.name.clone(),
+                                    status: "scanning".to_string(),
+                                    completed_files: 0,
+                                    total_files: f_c,
+                                    completed_bytes: 0,
+                                    total_bytes: b_c,
+                                    skipped_unchanged_files: 0,
+                                    skipped_unchanged_bytes: 0,
+                                    error_skips: 0,
+                                    current_file: Some(latest.to_string()),
                                 });
                             },
                         )
@@ -849,11 +863,8 @@ async fn files_download_batch(
                     item_bytes,
                     expected_files,
                 };
-                let send_res = tokio::select! {
-                    _ = token.cancelled() => return Err(droidark_core::CoreError::Cancelled),
-                    res = tx.send(planned) => res,
-                };
-                if send_res.is_err() {
+                token.check()?;
+                if tx.send(planned).is_err() {
                     break;
                 }
             }

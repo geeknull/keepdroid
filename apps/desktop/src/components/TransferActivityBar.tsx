@@ -411,10 +411,12 @@ export function TransferActivityBar({
 
   const activeQueueId = useMemo(
     () =>
-      queue.find((q) => q.status === "transferring")?.item_id ??
-      queue.find((q) => q.status === "scanning")?.item_id ??
-      null,
-    [queue],
+      session.status === "running"
+        ? (queue.find((q) => q.status === "transferring")?.item_id ??
+          queue.find((q) => q.status === "scanning")?.item_id ??
+          null)
+        : null,
+    [queue, session.status],
   );
 
   useEffect(() => {
@@ -455,6 +457,21 @@ export function TransferActivityBar({
   const totalFiles = latestProgress?.total_files ?? 0;
   const unchangedBytes = latestProgress?.skipped_unchanged_bytes ?? 0;
   const unchangedFiles = latestProgress?.skipped_unchanged_files ?? 0;
+
+  // Merge live 220ms `ScanProgress` counts while scanning so the "discovered" totals tick up
+  // smoothly even inside a single large directory (e.g. Android/data or /system).
+  const displayTotalBytes = scanningActive
+    ? Math.max(totalBytes, Math.max(0, (latestScan?.bytes_discovered ?? 0) - unchangedBytes))
+    : totalBytes;
+  const displayTotalFiles = scanningActive
+    ? Math.max(totalFiles, Math.max(0, (latestScan?.files_discovered ?? 0) - unchangedFiles))
+    : totalFiles;
+
+  const scannedQueueCount = queue.filter(
+    (q) => q.status !== "pending" && q.status !== "scanning",
+  ).length;
+  const scanFolderPercent =
+    queue.length > 0 ? Math.max(4, Math.min(96, Math.round((scannedQueueCount / queue.length) * 100))) : 6;
 
   // Never display a backwards-jumping global percentage while background scanning is still adding
   // newly discovered folders; once `scanningActive` is false, lock onto exact byte ratio.
@@ -629,23 +646,25 @@ export function TransferActivityBar({
             ) : (
               scanningActive && (
                 <span className="rounded bg-[var(--accent-soft)] px-1.5 py-0.5 font-medium text-[var(--accent-text)]">
-                  {t.actStillScanning}
+                  {queue.length > 0
+                    ? `${t.actScanningDirsPrefix} ${scannedQueueCount}/${queue.length}`
+                    : t.actStillScanning}
                 </span>
               )
             )}
 
-            {!maximized && (completedBytes > 0 || totalBytes > 0) && (
+            {!maximized && (completedBytes > 0 || displayTotalBytes > 0) && (
               <span style={{ color: "var(--text-secondary)" }}>
                 {formatBytes(completedBytes)} /{" "}
                 {scanningActive
-                  ? `${t.actDiscoveredPrefix} ${formatBytes(totalBytes)}+`
-                  : formatBytes(totalBytes)}
+                  ? `${t.actDiscoveredPrefix} ${formatBytes(displayTotalBytes)}+`
+                  : formatBytes(displayTotalBytes)}
               </span>
             )}
 
-            {!maximized && totalFiles > 0 && (
+            {!maximized && displayTotalFiles > 0 && (
               <span style={{ color: "var(--text-secondary)" }}>
-                {completedFiles}/{totalFiles}
+                {completedFiles}/{displayTotalFiles}
                 {scanningActive ? "+" : ""} {t.actFilesUnit}
               </span>
             )}
@@ -812,8 +831,8 @@ export function TransferActivityBar({
             />
           ) : session.status === "running" ? (
             <div
-              className="animate-indeterminate-bar h-full rounded-full"
-              style={{ backgroundColor: "var(--accent)" }}
+              className="scanning-bar-calm h-full rounded-full transition-all duration-500"
+              style={{ width: `${scanFolderPercent}%` }}
             />
           ) : (
             <div
@@ -865,11 +884,11 @@ export function TransferActivityBar({
               <div className="text-[15px] font-semibold tabular-nums">
                 {formatBytes(completedBytes)} /{" "}
                 {scanningActive
-                  ? `${t.actDiscoveredPrefix} ${formatBytes(totalBytes)}+`
-                  : formatBytes(totalBytes)}
+                  ? `${t.actDiscoveredPrefix} ${formatBytes(displayTotalBytes)}+`
+                  : formatBytes(displayTotalBytes)}
               </div>
               <div className="text-xs tabular-nums" style={{ color: "var(--text-secondary)" }}>
-                {completedFiles}/{totalFiles}
+                {completedFiles}/{displayTotalFiles}
                 {scanningActive ? "+" : ""} {t.actFilesUnit}
                 {unchangedFiles > 0
                   ? ` · ${t.actUnchangedSkippedPrefix} ${formatBytes(unchangedBytes)} (${unchangedFiles})`
@@ -997,43 +1016,64 @@ export function TransferActivityBar({
               ) : (
                 <ul className="divide-y divide-[var(--border-hairline)]">
                   {queue.map((item) => {
+                    const isFinishedRow =
+                      item.status === "completed" ||
+                      item.status === "completed_with_skips" ||
+                      item.status === "skipped_unchanged";
+                    const effectiveStatus = isFinishedRow
+                      ? item.status
+                      : session.status === "cancelled"
+                        ? item.status === "transferring" || item.status === "scanning"
+                          ? "cancelled"
+                          : "not_started"
+                        : session.status === "failed"
+                          ? item.status === "transferring" || item.status === "scanning"
+                            ? "interrupted"
+                            : "not_started"
+                          : item.status;
+
                     const isActive = item.item_id === activeQueueId;
                     const browsable = canBrowseItem(item);
                     const entryName = item.label.split("/").pop() ?? item.label;
-                    const showingLiveFile = Boolean(item.current_file && item.status === "transferring");
-                    const itemPct =
-                      item.status === "completed" ||
-                      item.status === "completed_with_skips" ||
-                      item.status === "skipped_unchanged"
-                        ? 100
-                        : item.total_bytes > 0
-                          ? Math.min(99, Math.round((item.completed_bytes / item.total_bytes) * 100))
-                          : item.total_files > 0
-                            ? Math.min(
-                                99,
-                                Math.round((item.completed_files / item.total_files) * 100),
-                              )
-                            : null;
+                    const showingLiveFile = Boolean(
+                      item.current_file && effectiveStatus === "transferring",
+                    );
+                    const itemPct = isFinishedRow
+                      ? 100
+                      : item.total_bytes > 0
+                        ? Math.min(99, Math.round((item.completed_bytes / item.total_bytes) * 100))
+                        : item.total_files > 0
+                          ? Math.min(
+                              99,
+                              Math.round((item.completed_files / item.total_files) * 100),
+                            )
+                          : null;
 
                     const statusBadge =
-                      item.status === "transferring"
+                      effectiveStatus === "transferring"
                         ? t.actQueueTransferring
-                        : item.status === "scanning"
+                        : effectiveStatus === "scanning"
                           ? t.actQueueScanning
-                          : item.status === "queued"
+                          : effectiveStatus === "queued"
                             ? t.actQueueReady
-                            : item.status === "completed"
+                            : effectiveStatus === "completed"
                               ? t.actQueueDone
-                              : item.status === "completed_with_skips"
+                              : effectiveStatus === "completed_with_skips"
                                 ? `${t.actQueueWithSkips} (${item.error_skips})`
-                                : item.status === "skipped_unchanged"
+                                : effectiveStatus === "skipped_unchanged"
                                   ? t.actQueueSkippedUnchanged
-                                  : t.actQueuePending;
+                                  : effectiveStatus === "cancelled"
+                                    ? t.actQueueCancelled
+                                    : effectiveStatus === "interrupted"
+                                      ? t.actQueueInterrupted
+                                      : effectiveStatus === "not_started"
+                                        ? t.actQueueNotStarted
+                                        : t.actQueuePending;
 
                     const isKnownEmpty =
-                      (item.status === "completed" ||
-                        item.status === "queued" ||
-                        item.status === "completed_with_skips") &&
+                      (effectiveStatus === "completed" ||
+                        effectiveStatus === "queued" ||
+                        effectiveStatus === "completed_with_skips") &&
                       item.total_files === 0 &&
                       item.skipped_unchanged_files === 0;
                     const isUnchangedOnly =
@@ -1052,12 +1092,16 @@ export function TransferActivityBar({
                         title={browsable ? t.actBrowseReadOnly : undefined}
                       >
                         <div className="flex min-w-0 flex-1 items-center gap-2">
-                          {item.status === "transferring" || item.status === "scanning" ? (
+                          {effectiveStatus === "transferring" || effectiveStatus === "scanning" ? (
                             <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[var(--accent-text)]" />
-                          ) : item.status === "completed" || item.status === "skipped_unchanged" ? (
+                          ) : effectiveStatus === "completed" ||
+                            effectiveStatus === "skipped_unchanged" ? (
                             <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
-                          ) : item.status === "completed_with_skips" ? (
+                          ) : effectiveStatus === "completed_with_skips" ||
+                            effectiveStatus === "cancelled" ? (
                             <AlertTriangle className="h-4 w-4 shrink-0 text-amber-500" />
+                          ) : effectiveStatus === "interrupted" ? (
+                            <XCircle className="h-4 w-4 shrink-0 text-red-500" />
                           ) : (
                             <Clock
                               className="h-4 w-4 shrink-0"
@@ -1096,12 +1140,16 @@ export function TransferActivityBar({
                           {item.total_files > 0 ? (
                             <>
                               <span style={{ color: "var(--text-secondary)" }}>
-                                {item.status === "queued"
+                                {effectiveStatus === "queued" ||
+                                effectiveStatus === "scanning" ||
+                                effectiveStatus === "not_started"
                                   ? formatBytes(item.total_bytes)
                                   : `${formatBytes(item.completed_bytes)} / ${formatBytes(item.total_bytes)}`}
                               </span>
                               <span style={{ color: "var(--text-muted)" }}>
-                                {item.status === "queued"
+                                {effectiveStatus === "queued" ||
+                                effectiveStatus === "scanning" ||
+                                effectiveStatus === "not_started"
                                   ? `${item.total_files} ${t.actFilesUnit}`
                                   : `${item.completed_files}/${item.total_files}`}
                               </span>
@@ -1120,7 +1168,7 @@ export function TransferActivityBar({
                               {t.actEmptyDir}
                             </span>
                           ) : null}
-                          {item.status === "transferring" && itemPct !== null && (
+                          {effectiveStatus === "transferring" && itemPct !== null && (
                             <div className="flex items-center gap-2">
                               <div
                                 className={`h-1.5 overflow-hidden rounded-full ${
@@ -1143,13 +1191,18 @@ export function TransferActivityBar({
                           )}
                           <span
                             className={`w-24 text-right ${
-                              item.status === "completed" || item.status === "skipped_unchanged"
+                              effectiveStatus === "completed" ||
+                              effectiveStatus === "skipped_unchanged"
                                 ? "text-emerald-600 dark:text-emerald-400"
-                                : item.status === "completed_with_skips"
+                                : effectiveStatus === "completed_with_skips" ||
+                                    effectiveStatus === "cancelled"
                                   ? "text-amber-600 dark:text-amber-400"
-                                  : item.status === "transferring" || item.status === "scanning"
-                                    ? "font-medium text-[var(--accent-text)]"
-                                    : "text-[var(--text-muted)]"
+                                  : effectiveStatus === "interrupted"
+                                    ? "text-red-500"
+                                    : effectiveStatus === "transferring" ||
+                                        effectiveStatus === "scanning"
+                                      ? "font-medium text-[var(--accent-text)]"
+                                      : "text-[var(--text-muted)]"
                             }`}
                           >
                             {statusBadge}
