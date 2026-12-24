@@ -362,7 +362,10 @@ export function ReadOnlyArchiveBrowser({
                     >
                       <div className="flex min-w-0 items-center gap-1.5">
                         {entry.is_dir ? (
-                          <Folder className="h-4 w-4 shrink-0 text-sky-500" />
+                          <Folder
+                            className="h-4 w-4 shrink-0"
+                            style={{ color: "var(--folder-icon)" }}
+                          />
                         ) : (
                           <FileIcon
                             className="h-4 w-4 shrink-0"

@@ -1189,7 +1189,10 @@ export function WorkbenchView({
               }}
             >
               <span className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-sky-500" />
+                <span
+                  className="h-2 w-2 rounded-full"
+                  style={{ backgroundColor: "var(--folder-icon)" }}
+                />
                 {t.phoneLegendReadable}
               </span>
               <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
@@ -1385,7 +1388,10 @@ export function WorkbenchView({
                             ) : isKernel ? (
                               <Cpu className="h-4 w-4 shrink-0 text-violet-400" />
                             ) : entry.kind === "directory" ? (
-                              <Folder className="h-4 w-4 shrink-0 text-sky-500" />
+                              <Folder
+                                className="h-4 w-4 shrink-0"
+                                style={{ color: "var(--folder-icon)" }}
+                              />
                             ) : entry.kind === "symlink" ? (
                               <Link2 className="h-4 w-4 shrink-0 text-indigo-400" />
                             ) : (
@@ -1905,7 +1911,10 @@ export function WorkbenchView({
                             {entry.is_archive ? (
                               <Archive className="h-4 w-4 shrink-0 text-[var(--accent-text)]" />
                             ) : entry.is_dir ? (
-                              <Folder className="h-4 w-4 shrink-0 text-sky-500" />
+                              <Folder
+                                className="h-4 w-4 shrink-0"
+                                style={{ color: "var(--folder-icon)" }}
+                              />
                             ) : (
                               <FileIcon
                                 className="h-4 w-4 shrink-0"
@@ -2348,8 +2357,8 @@ export function WorkbenchView({
             type="button"
             disabled={!canStartBackup}
             onClick={handleStartBackup}
-            className="flex items-center gap-1.5 rounded-md px-4 py-1.5 text-sm font-medium text-white hover:opacity-90 disabled:opacity-40"
-            style={{ backgroundColor: "var(--accent)" }}
+            className="flex items-center gap-1.5 rounded-md px-4 py-1.5 text-sm font-medium hover:opacity-90 disabled:opacity-40"
+            style={{ backgroundColor: "var(--accent)", color: "var(--accent-fg)" }}
           >
             <span>{backupButtonLabel}</span>
             <ArrowRight className="h-4 w-4" />

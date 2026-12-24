@@ -2,6 +2,8 @@ export type Locale = "en-US" | "zh-CN";
 
 export type ThemePreference = "system" | "light" | "dark";
 
+export type ColorSkin = "android" | "blue" | "mono";
+
 export type DownloadChannel =
   | { kind: "auto" }
   | { kind: "global_official" }
@@ -27,6 +29,7 @@ export interface KeepDroidConfig {
   default_incremental_mode: IncrementalCompareMode;
   default_verify_level: VerifyLevel;
   theme: ThemePreference;
+  skin: ColorSkin;
   default_backup_dir: string | null;
 }
 

@@ -184,8 +184,8 @@ export function ActionDialog({ dialog, onClose }: ActionDialogProps) {
               <button
                 type="submit"
                 disabled={submitting || value.trim().length === 0}
-                className="rounded-md px-4 py-1.5 text-[13px] font-medium text-white hover:opacity-90 disabled:opacity-40"
-                style={{ backgroundColor: "var(--accent)" }}
+                className="rounded-md px-4 py-1.5 text-[13px] font-medium hover:opacity-90 disabled:opacity-40"
+                style={{ backgroundColor: "var(--accent)", color: "var(--accent-fg)" }}
               >
                 {dialog.confirmLabel}
               </button>
@@ -227,10 +227,14 @@ export function ActionDialog({ dialog, onClose }: ActionDialogProps) {
                 onClick={() => {
                   void handleSubmit();
                 }}
-                className={`rounded-md px-4 py-1.5 text-[13px] font-medium text-white hover:opacity-90 disabled:opacity-40 ${
-                  dialog.danger ? "bg-red-600" : ""
+                className={`rounded-md px-4 py-1.5 text-[13px] font-medium hover:opacity-90 disabled:opacity-40 ${
+                  dialog.danger ? "bg-red-600 text-white" : ""
                 }`}
-                style={dialog.danger ? undefined : { backgroundColor: "var(--accent)" }}
+                style={
+                  dialog.danger
+                    ? undefined
+                    : { backgroundColor: "var(--accent)", color: "var(--accent-fg)" }
+                }
               >
                 {dialog.confirmLabel}
               </button>

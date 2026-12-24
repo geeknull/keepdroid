@@ -207,8 +207,8 @@ export function WirelessModal({ open, onClose, onConnected, t }: WirelessModalPr
                   (tab === "pair" && code.trim().length === 0)
                 }
                 onClick={handleAction}
-                className="rounded-md px-4 py-1.5 text-[13px] font-medium text-white hover:opacity-90 disabled:opacity-40"
-                style={{ backgroundColor: "var(--accent)" }}
+                className="rounded-md px-4 py-1.5 text-[13px] font-medium hover:opacity-90 disabled:opacity-40"
+                style={{ backgroundColor: "var(--accent)", color: "var(--accent-fg)" }}
               >
                 {tab === "pair" ? t.wirelessPairBtn : t.wirelessConnectBtn}
               </button>

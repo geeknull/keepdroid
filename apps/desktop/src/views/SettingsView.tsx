@@ -18,6 +18,7 @@ import type { TranslationKeys } from "../i18n/translations";
 import { api, errorMessage } from "../lib/api";
 import type {
   AdbStatus,
+  ColorSkin,
   DownloadChannel,
   DownloadSourceInfo,
   KeepDroidConfig,
@@ -338,6 +339,58 @@ export function SettingsView({
                 ))}
               </div>
             </div>
+
+            <div
+              className="flex items-center justify-between px-4 py-3"
+              style={{ borderColor: "var(--border-hairline)" }}
+            >
+              <span>{t.settingsSkin}</span>
+              <div
+                className="flex rounded-md p-0.5"
+                style={{ backgroundColor: "var(--bg-subtle)" }}
+              >
+                {(
+                  [
+                    {
+                      id: "android" as ColorSkin,
+                      label: t.skinAndroid,
+                      swatch: "#14B981",
+                    },
+                    {
+                      id: "blue" as ColorSkin,
+                      label: t.skinBlue,
+                      swatch: "#0A84FF",
+                    },
+                    {
+                      id: "mono" as ColorSkin,
+                      label: t.skinMono,
+                      swatch: "linear-gradient(135deg, #18181b 50%, #e4e4e7 50%)",
+                    },
+                  ]
+                ).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      if (config.skin !== item.id) {
+                        void persistPatch({ skin: item.id });
+                      }
+                    }}
+                    className={`flex items-center gap-1.5 rounded px-3 py-1 text-[13px] font-medium ${
+                      config.skin === item.id
+                        ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
+                        : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                    }`}
+                  >
+                    <span
+                      className="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-black/15 dark:ring-white/20"
+                      style={{ background: item.swatch }}
+                    />
+                    <span>{item.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         </section>
 
@@ -537,7 +590,7 @@ export function SettingsView({
                                   <span
                                     className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium ${
                                       isPrimary
-                                        ? "bg-sky-500/12 text-sky-700 dark:bg-sky-400/16 dark:text-sky-300"
+                                        ? "bg-[var(--accent-soft)] text-[var(--accent-text)]"
                                         : ""
                                     }`}
                                     style={
@@ -670,8 +723,8 @@ export function SettingsView({
                       type="button"
                       disabled={installing}
                       onClick={handleInstall}
-                      className="flex items-center gap-1.5 rounded-md px-3.5 py-2 text-[13px] font-medium text-white hover:opacity-90 disabled:opacity-40"
-                      style={{ backgroundColor: "var(--accent)" }}
+                      className="flex items-center gap-1.5 rounded-md px-3.5 py-2 text-[13px] font-medium hover:opacity-90 disabled:opacity-40"
+                      style={{ backgroundColor: "var(--accent)", color: "var(--accent-fg)" }}
                     >
                       <Download className="h-4 w-4" />
                       {installing ? t.settingsInstallingBtn : t.settingsInstallBtn}

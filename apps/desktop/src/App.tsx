@@ -4,6 +4,7 @@ import {
   Clock,
   Languages,
   Moon,
+  Palette,
   RefreshCw,
   Settings,
   Smartphone,
@@ -24,6 +25,7 @@ import { getTranslations } from "./i18n/translations";
 import { api } from "./lib/api";
 import type {
   AdbStatus,
+  ColorSkin,
   DeviceInfo,
   DevicePackageHint,
   KeepDroidConfig,
@@ -45,6 +47,7 @@ const DEFAULT_CONFIG: KeepDroidConfig = {
   default_incremental_mode: { kind: "fast", mtime_tolerance_secs: 2 },
   default_verify_level: { kind: "fast_strict" },
   theme: "system",
+  skin: "android",
   default_backup_dir: null,
 };
 
@@ -54,6 +57,10 @@ function applyThemeClass(theme: ThemePreference): void {
     window.matchMedia("(prefers-color-scheme: dark)").matches;
   const isDark = theme === "dark" || (theme === "system" && prefersDark);
   document.documentElement.classList.toggle("dark", isDark);
+}
+
+function applySkinAttribute(skin: ColorSkin): void {
+  document.documentElement.dataset.skin = skin;
 }
 
 export default function App() {
@@ -129,9 +136,11 @@ export default function App() {
       .then((loaded) => {
         setConfig(loaded);
         applyThemeClass(loaded.theme);
+        applySkinAttribute(loaded.skin);
       })
       .catch(() => {
         applyThemeClass(DEFAULT_CONFIG.theme);
+        applySkinAttribute(DEFAULT_CONFIG.skin);
       });
     void refreshAdbAndDevices();
     void refreshHistory();
@@ -140,6 +149,10 @@ export default function App() {
   useEffect(() => {
     applyThemeClass(config.theme);
   }, [config.theme]);
+
+  useEffect(() => {
+    applySkinAttribute(config.skin);
+  }, [config.skin]);
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -180,6 +193,25 @@ export default function App() {
       // Ignore outside Tauri runtime.
     }
   };
+
+  const cycleSkin = async (): Promise<void> => {
+    const nextSkin: ColorSkin =
+      config.skin === "android" ? "blue" : config.skin === "blue" ? "mono" : "android";
+    const next: KeepDroidConfig = { ...config, skin: nextSkin };
+    setConfig(next);
+    try {
+      await api.saveConfig(next);
+    } catch {
+      // Ignore outside Tauri runtime.
+    }
+  };
+
+  const currentSkinLabel =
+    config.skin === "blue"
+      ? t.skinBlue
+      : config.skin === "mono"
+        ? t.skinMono
+        : t.skinAndroid;
 
   const selectedDevice = devices.find((d) => d.serial === selectedSerial) ?? null;
 
@@ -313,6 +345,17 @@ export default function App() {
           >
             <Languages className="h-4 w-4" />
             <span>{config.locale === "zh-CN" ? "EN" : "中文"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={cycleSkin}
+            className="rounded-md p-1.5 hover:bg-[var(--bg-hover)]"
+            style={{ color: "var(--text-secondary)" }}
+            title={`${t.topSwitchSkin} (${currentSkinLabel})`}
+            aria-label={`${t.topSwitchSkin} (${currentSkinLabel})`}
+          >
+            <Palette className="h-4 w-4" />
           </button>
 
           <button

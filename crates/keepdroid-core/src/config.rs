@@ -42,6 +42,19 @@ pub enum ThemePreference {
     Dark,
 }
 
+/// Desktop UI color skin preset (combines cleanly with light and dark modes).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ColorSkin {
+    /// Android ecosystem emerald green matching the KeepDroid mark.
+    #[default]
+    Android,
+    /// Classic macOS blue accent.
+    Blue,
+    /// Pure achromatic monochrome grayscale.
+    Mono,
+}
+
 /// Persistent user configuration shared between CLI and Desktop.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KeepDroidConfig {
@@ -66,6 +79,9 @@ pub struct KeepDroidConfig {
     /// Desktop UI theme.
     #[serde(default)]
     pub theme: ThemePreference,
+    /// Desktop UI color skin preset.
+    #[serde(default)]
+    pub skin: ColorSkin,
     /// Optional default local directory for backups.
     #[serde(default)]
     pub default_backup_dir: Option<PathBuf>,
@@ -81,6 +97,7 @@ impl Default for KeepDroidConfig {
             default_incremental_mode: IncrementalCompareMode::default(),
             default_verify_level: VerifyLevel::default(),
             theme: ThemePreference::System,
+            skin: ColorSkin::default(),
             default_backup_dir: None,
         }
     }

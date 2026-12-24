@@ -23,7 +23,7 @@ pub mod types;
 pub mod verify;
 
 pub use cancel::CancelToken;
-pub use config::{ConfigStore, DownloadChannel, KeepDroidConfig, ThemePreference};
+pub use config::{ColorSkin, ConfigStore, DownloadChannel, KeepDroidConfig, ThemePreference};
 pub use error::{CoreError, CoreResult};
 pub use events::{CallbackEventSink, CoreEvent, EventSink, NullEventSink};
 pub use i18n::Locale;

@@ -12,7 +12,7 @@ use keepdroid_core::adb::cli_backend::{
 use keepdroid_core::adb::installer::{extract_platform_tools_zip, resolve_download_urls};
 use keepdroid_core::adb::mount::{parse_mountinfo, plan_mount_dedup};
 use keepdroid_core::backup::run_backup;
-use keepdroid_core::config::{ConfigStore, DownloadChannel, KeepDroidConfig};
+use keepdroid_core::config::{ColorSkin, ConfigStore, DownloadChannel, KeepDroidConfig};
 use keepdroid_core::files::{
     create_folder, delete_entry, download_path, list_directory, preview_file, rename_entry,
     search_entries, upload_path, MAX_TEXT_PREVIEW_BYTES,
@@ -904,17 +904,28 @@ symbolic link|15|1700000003|/sdcard
     let en_urls = resolve_download_urls(&DownloadChannel::GlobalOfficial, Locale::EnUs);
     assert!(en_urls[0].url.contains("dl.google.com"));
 
-    // 5. Atomic ConfigStore round-trip.
+    // 5. Atomic ConfigStore round-trip (including ColorSkin default & backward compat).
     let tmp = tempdir().unwrap();
     let cfg_store = ConfigStore::open_at(tmp.path().join("home"));
+    assert_eq!(KeepDroidConfig::default().skin, ColorSkin::Android);
     let cfg = KeepDroidConfig {
         locale: Locale::ZhCn,
         proxy_url: Some("http://127.0.0.1:7890".to_string()),
+        skin: ColorSkin::Mono,
         ..KeepDroidConfig::default()
     };
     cfg_store.save(&cfg).unwrap();
     let reloaded = cfg_store.load().unwrap();
     assert_eq!(reloaded, cfg);
+
+    // Config files written before `skin` existed default cleanly to Android green.
+    std::fs::write(
+        cfg_store.config_path(),
+        r#"{"locale":"zh-CN","theme":"dark"}"#,
+    )
+    .unwrap();
+    let legacy_reloaded = cfg_store.load().unwrap();
+    assert_eq!(legacy_reloaded.skin, ColorSkin::Android);
 
     // 6. Zip Slip traversal archive is strictly rejected by `extract_platform_tools_zip`.
     let bad_zip_path = tmp.path().join("evil.zip");

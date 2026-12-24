@@ -1336,7 +1336,10 @@ export function TransferActivityBar({
                               style={{ color: "var(--text-muted)" }}
                             />
                           )}
-                          <Folder className="h-4 w-4 shrink-0 text-sky-500" />
+                          <Folder
+                            className="h-4 w-4 shrink-0"
+                            style={{ color: "var(--folder-icon)" }}
+                          />
                           <span className="shrink-0 font-medium group-hover:underline">
                             {item.label}
                           </span>
