@@ -12,15 +12,25 @@ export function tagToneBadgeStyle(tone: DirectoryTagTone): {
   style?: CSSProperties;
 } {
   switch (tone) {
-    // Tier 1: High-value personal assets (crisp sky blue, WCAG AA+ in both light & dark)
+    // Tier 1: High-value personal assets — follows active skin accent cleanly
     case "personal":
       return {
-        className: "bg-sky-500/12 text-sky-700 dark:bg-sky-400/16 dark:text-sky-300",
+        className: "border",
+        style: {
+          backgroundColor: "var(--tag-personal-bg)",
+          color: "var(--tag-personal-text)",
+          borderColor: "var(--tag-personal-border)",
+        },
       };
-    // Tier 2: App data, OEM services, and OS partitions (soft high-contrast violet)
+    // Tier 2: App data, OEM services, and OS partitions — crisp neutral bordered badge
     case "ecosystem":
       return {
-        className: "bg-violet-500/12 text-violet-700 dark:bg-violet-400/16 dark:text-violet-300",
+        className: "border",
+        style: {
+          backgroundColor: "transparent",
+          borderColor: "var(--border-strong)",
+          color: "var(--text-secondary)",
+        },
       };
     // Tier 3b: Disposable caches & crash logs (low-emphasis dashed outline)
     case "cache":
