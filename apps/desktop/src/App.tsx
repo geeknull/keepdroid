@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowLeftRight,
+  Check,
+  ChevronDown,
   Clock,
   Languages,
+  Monitor,
   Moon,
   Palette,
   RefreshCw,
@@ -38,6 +41,7 @@ import { SettingsView } from "./views/SettingsView";
 import { WorkbenchView } from "./views/WorkbenchView";
 
 type NavTab = "workspace" | "history" | "settings";
+type ToolbarMenu = "locale" | "skin" | "theme";
 
 const DEFAULT_CONFIG: KeepDroidConfig = {
   locale: "zh-CN",
@@ -79,6 +83,8 @@ export default function App() {
   );
   const [wirelessOpen, setWirelessOpen] = useState(false);
   const [refreshingDevices, setRefreshingDevices] = useState(false);
+  const [openMenu, setOpenMenu] = useState<ToolbarMenu | null>(null);
+  const toolbarMenuRef = useRef<HTMLDivElement | null>(null);
 
   const t = getTranslations(config.locale);
 
@@ -148,11 +154,40 @@ export default function App() {
 
   useEffect(() => {
     applyThemeClass(config.theme);
+    if (config.theme !== "system" || typeof window === "undefined") return;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = (): void => {
+      applyThemeClass("system");
+    };
+    mq.addEventListener("change", onChange);
+    return () => {
+      mq.removeEventListener("change", onChange);
+    };
   }, [config.theme]);
 
   useEffect(() => {
     applySkinAttribute(config.skin);
   }, [config.skin]);
+
+  useEffect(() => {
+    if (!openMenu) return;
+    const onMouseDown = (e: MouseEvent): void => {
+      if (toolbarMenuRef.current && !toolbarMenuRef.current.contains(e.target as Node)) {
+        setOpenMenu(null);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (e.key === "Escape") {
+        setOpenMenu(null);
+      }
+    };
+    document.addEventListener("mousedown", onMouseDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onMouseDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [openMenu]);
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -171,34 +206,10 @@ export default function App() {
     };
   }, []);
 
-  const toggleLocale = async (): Promise<void> => {
-    const nextLocale: Locale = config.locale === "zh-CN" ? "en-US" : "zh-CN";
-    const next = { ...config, locale: nextLocale };
+  const persistConfigPatch = async (patch: Partial<KeepDroidConfig>): Promise<void> => {
+    const next: KeepDroidConfig = { ...config, ...patch };
     setConfig(next);
-    try {
-      await api.saveConfig(next);
-    } catch {
-      // Ignore outside Tauri runtime.
-    }
-  };
-
-  const toggleTheme = async (): Promise<void> => {
-    const isDarkNow = document.documentElement.classList.contains("dark");
-    const nextTheme: ThemePreference = isDarkNow ? "light" : "dark";
-    const next = { ...config, theme: nextTheme };
-    setConfig(next);
-    try {
-      await api.saveConfig(next);
-    } catch {
-      // Ignore outside Tauri runtime.
-    }
-  };
-
-  const cycleSkin = async (): Promise<void> => {
-    const nextSkin: ColorSkin =
-      config.skin === "android" ? "blue" : config.skin === "blue" ? "mono" : "android";
-    const next: KeepDroidConfig = { ...config, skin: nextSkin };
-    setConfig(next);
+    setOpenMenu(null);
     try {
       await api.saveConfig(next);
     } catch {
@@ -212,6 +223,13 @@ export default function App() {
       : config.skin === "mono"
         ? t.skinMono
         : t.skinAndroid;
+
+  const currentThemeLabel =
+    config.theme === "light"
+      ? t.themeLight
+      : config.theme === "dark"
+        ? t.themeDark
+        : t.themeSystem;
 
   const selectedDevice = devices.find((d) => d.serial === selectedSerial) ?? null;
 
@@ -320,10 +338,11 @@ export default function App() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div ref={toolbarMenuRef} className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => {
+              setOpenMenu(null);
               setWirelessOpen(true);
             }}
             className="flex items-center gap-1.5 rounded-md border px-3 py-1 text-[13px] font-medium hover:bg-[var(--bg-hover)]"
@@ -336,37 +355,221 @@ export default function App() {
             <span>{t.topWirelessAdb}</span>
           </button>
 
-          <button
-            type="button"
-            onClick={toggleLocale}
-            className="flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[13px] hover:bg-[var(--bg-hover)]"
-            style={{ color: "var(--text-secondary)" }}
-            title="Switch Language"
-          >
-            <Languages className="h-4 w-4" />
-            <span>{config.locale === "zh-CN" ? "EN" : "中文"}</span>
-          </button>
+          {/* Language Dropdown */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setOpenMenu((prev) => (prev === "locale" ? null : "locale"));
+              }}
+              aria-haspopup="menu"
+              aria-expanded={openMenu === "locale"}
+              title={t.settingsLanguage}
+              className={`flex items-center gap-1 rounded-md px-2 py-1.5 text-[13px] hover:bg-[var(--bg-hover)] ${
+                openMenu === "locale" ? "bg-[var(--bg-hover)]" : ""
+              }`}
+              style={{ color: "var(--text-secondary)" }}
+            >
+              <Languages className="h-4 w-4" />
+              <span>{config.locale === "zh-CN" ? "中文" : "EN"}</span>
+              <ChevronDown className="h-3 w-3 opacity-60" />
+            </button>
 
-          <button
-            type="button"
-            onClick={cycleSkin}
-            className="rounded-md p-1.5 hover:bg-[var(--bg-hover)]"
-            style={{ color: "var(--text-secondary)" }}
-            title={`${t.topSwitchSkin} (${currentSkinLabel})`}
-            aria-label={`${t.topSwitchSkin} (${currentSkinLabel})`}
-          >
-            <Palette className="h-4 w-4" />
-          </button>
+            {openMenu === "locale" && (
+              <div
+                role="menu"
+                aria-label={t.settingsLanguage}
+                className="absolute right-0 top-full z-50 mt-1.5 min-w-[140px] rounded-lg border py-1 shadow-lg"
+                style={{
+                  backgroundColor: "var(--bg-surface)",
+                  borderColor: "var(--border-strong)",
+                }}
+              >
+                {(
+                  [
+                    { id: "zh-CN" as Locale, label: "简体中文" },
+                    { id: "en-US" as Locale, label: "English" },
+                  ]
+                ).map((item) => {
+                  const active = config.locale === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={active}
+                      onClick={() => {
+                        if (config.locale === item.id) {
+                          setOpenMenu(null);
+                        } else {
+                          void persistConfigPatch({ locale: item.id });
+                        }
+                      }}
+                      className="flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left text-[13px] hover:bg-[var(--bg-hover)]"
+                      style={{ color: active ? "var(--accent-text)" : "var(--text-primary)" }}
+                    >
+                      <span className={active ? "font-medium" : ""}>{item.label}</span>
+                      {active && <Check className="h-3.5 w-3.5 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
 
-          <button
-            type="button"
-            onClick={toggleTheme}
-            className="rounded-md p-1.5 hover:bg-[var(--bg-hover)]"
-            style={{ color: "var(--text-secondary)" }}
-            title="Toggle Theme"
-          >
-            {config.theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-          </button>
+          {/* Color Skin Dropdown */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setOpenMenu((prev) => (prev === "skin" ? null : "skin"));
+              }}
+              aria-haspopup="menu"
+              aria-expanded={openMenu === "skin"}
+              title={`${t.settingsSkin}: ${currentSkinLabel}`}
+              aria-label={t.settingsSkin}
+              className={`flex items-center gap-0.5 rounded-md px-1.5 py-1.5 hover:bg-[var(--bg-hover)] ${
+                openMenu === "skin" ? "bg-[var(--bg-hover)]" : ""
+              }`}
+              style={{ color: "var(--text-secondary)" }}
+            >
+              <Palette className="h-4 w-4" />
+              <ChevronDown className="h-3 w-3 opacity-60" />
+            </button>
+
+            {openMenu === "skin" && (
+              <div
+                role="menu"
+                aria-label={t.settingsSkin}
+                className="absolute right-0 top-full z-50 mt-1.5 min-w-[152px] rounded-lg border py-1 shadow-lg"
+                style={{
+                  backgroundColor: "var(--bg-surface)",
+                  borderColor: "var(--border-strong)",
+                }}
+              >
+                {(
+                  [
+                    {
+                      id: "android" as ColorSkin,
+                      label: t.skinAndroid,
+                      swatch: "#14B981",
+                    },
+                    {
+                      id: "blue" as ColorSkin,
+                      label: t.skinBlue,
+                      swatch: "#0A84FF",
+                    },
+                    {
+                      id: "mono" as ColorSkin,
+                      label: t.skinMono,
+                      swatch: "linear-gradient(135deg, #18181b 50%, #e4e4e7 50%)",
+                    },
+                  ]
+                ).map((item) => {
+                  const active = config.skin === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={active}
+                      onClick={() => {
+                        if (config.skin === item.id) {
+                          setOpenMenu(null);
+                        } else {
+                          void persistConfigPatch({ skin: item.id });
+                        }
+                      }}
+                      className="flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left text-[13px] hover:bg-[var(--bg-hover)]"
+                      style={{ color: active ? "var(--accent-text)" : "var(--text-primary)" }}
+                    >
+                      <span className="flex items-center gap-2">
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-black/15 dark:ring-white/20"
+                          style={{ background: item.swatch }}
+                        />
+                        <span className={active ? "font-medium" : ""}>{item.label}</span>
+                      </span>
+                      {active && <Check className="h-3.5 w-3.5 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Appearance (Light / Dark / System) Dropdown */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setOpenMenu((prev) => (prev === "theme" ? null : "theme"));
+              }}
+              aria-haspopup="menu"
+              aria-expanded={openMenu === "theme"}
+              title={`${t.settingsTheme}: ${currentThemeLabel}`}
+              aria-label={t.settingsTheme}
+              className={`flex items-center gap-0.5 rounded-md px-1.5 py-1.5 hover:bg-[var(--bg-hover)] ${
+                openMenu === "theme" ? "bg-[var(--bg-hover)]" : ""
+              }`}
+              style={{ color: "var(--text-secondary)" }}
+            >
+              {config.theme === "dark" ? (
+                <Moon className="h-4 w-4" />
+              ) : config.theme === "light" ? (
+                <Sun className="h-4 w-4" />
+              ) : (
+                <Monitor className="h-4 w-4" />
+              )}
+              <ChevronDown className="h-3 w-3 opacity-60" />
+            </button>
+
+            {openMenu === "theme" && (
+              <div
+                role="menu"
+                aria-label={t.settingsTheme}
+                className="absolute right-0 top-full z-50 mt-1.5 min-w-[144px] rounded-lg border py-1 shadow-lg"
+                style={{
+                  backgroundColor: "var(--bg-surface)",
+                  borderColor: "var(--border-strong)",
+                }}
+              >
+                {(
+                  [
+                    { id: "system" as ThemePreference, label: t.themeSystem, icon: Monitor },
+                    { id: "light" as ThemePreference, label: t.themeLight, icon: Sun },
+                    { id: "dark" as ThemePreference, label: t.themeDark, icon: Moon },
+                  ]
+                ).map((item) => {
+                  const active = config.theme === item.id;
+                  const Icon = item.icon;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={active}
+                      onClick={() => {
+                        if (config.theme === item.id) {
+                          setOpenMenu(null);
+                        } else {
+                          void persistConfigPatch({ theme: item.id });
+                        }
+                      }}
+                      className="flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left text-[13px] hover:bg-[var(--bg-hover)]"
+                      style={{ color: active ? "var(--accent-text)" : "var(--text-primary)" }}
+                    >
+                      <span className="flex items-center gap-2">
+                        <Icon className="h-3.5 w-3.5 shrink-0 opacity-80" />
+                        <span className={active ? "font-medium" : ""}>{item.label}</span>
+                      </span>
+                      {active && <Check className="h-3.5 w-3.5 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
