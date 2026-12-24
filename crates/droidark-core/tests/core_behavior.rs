@@ -348,12 +348,16 @@ async fn snapshot_backup_isolates_locked_cache_verifies_and_persists_shared_hist
     .await
     .unwrap();
 
-    // Locked gallery widget cache was isolated and logged without aborting the backup.
-    assert_eq!(record.status, RunStatus::CompletedWithWarnings);
+    // Locked app-private gallery widget cache inside `Android/data` was isolated and logged
+    // without downgrading the overall clean run status to warning.
+    assert_eq!(record.status, RunStatus::Completed);
     let summary = record.backup.as_ref().unwrap();
     assert!(summary.isolated_error_dirs >= 1);
     assert!(summary.skipped.iter().any(|s| {
-        s.path.as_str().ends_with("widget_lock.bin") && s.reason == SkipReason::PermissionDenied
+        s.path.as_str().ends_with("widget_lock.bin")
+            && s.reason == SkipReason::PermissionDenied
+            && !s.is_expected_system_skip()
+            && !s.is_warning_worthy()
     }));
 
     // Readable high-value recording, OBB, dual-app file, and external SD file were copied.
@@ -382,9 +386,9 @@ async fn snapshot_backup_isolates_locked_cache_verifies_and_persists_shared_hist
         .join("apks/com.example.notes/split_arm64.apk")
         .is_file());
 
-    // Independent SHA-256 verification passed with logged skips.
+    // Independent SHA-256 verification passed cleanly while transparently logging app-private skips.
     let ver = record.verification.as_ref().unwrap();
-    assert_eq!(ver.status, VerificationStatus::PassedWithSkipped);
+    assert_eq!(ver.status, VerificationStatus::Passed);
     assert!(ver.missing_on_local.is_empty());
     assert!(ver.size_mismatches.is_empty());
     assert!(ver.checksum_mismatches.is_empty());
@@ -1707,10 +1711,11 @@ async fn isolation_emits_live_progress_and_skips_already_landed_subtrees() {
             && current_item.contains("com.example.recorder/files/clip_02.m4a")
     )));
 
-    // Clean verification with only the single locked file skipped.
-    assert_eq!(record.status, RunStatus::CompletedWithWarnings);
+    // Clean green verification: only an app-private `Android/data` PermissionDenied was skipped,
+    // which stays transparently recorded as a restricted skip without alarming the overall status.
+    assert_eq!(record.status, RunStatus::Completed);
     let ver = record.verification.as_ref().unwrap();
-    assert_eq!(ver.status, VerificationStatus::PassedWithSkipped);
+    assert_eq!(ver.status, VerificationStatus::Passed);
     assert_eq!(ver.matched_files, 3);
     assert!(ver.missing_on_local.is_empty());
     assert!(ver.size_mismatches.is_empty());
@@ -1718,6 +1723,24 @@ async fn isolation_emits_live_progress_and_skips_already_landed_subtrees() {
         .destination
         .join("storage/emulated/0/Android/data/com.example.empty")
         .is_dir());
+
+    // Conversely, a `PermissionDenied` inside a personal folder outside `Android/data` (e.g. DCIM)
+    // or an I/O error MUST still be classified as warning-worthy.
+    let personal_skip = droidark_core::SkippedEntry {
+        path: RemotePath::parse("/storage/emulated/0/DCIM/Camera/locked.jpg").unwrap(),
+        reason: SkipReason::PermissionDenied,
+        detail: None,
+    };
+    assert!(personal_skip.is_warning_worthy());
+    let io_skip = droidark_core::SkippedEntry {
+        path: RemotePath::parse("/storage/emulated/0/Android/data/com.example.app/file.bin")
+            .unwrap(),
+        reason: SkipReason::IoError {
+            detail: "stalled".to_string(),
+        },
+        detail: None,
+    };
+    assert!(io_skip.is_warning_worthy());
 }
 
 #[cfg(unix)]

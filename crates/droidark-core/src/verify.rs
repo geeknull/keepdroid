@@ -325,14 +325,14 @@ pub fn reconcile_verification_with_baseline(
         }
     }
 
-    let has_unexpected_skips = all_skipped.iter().any(|s| !s.is_expected_system_skip());
+    let has_warning_skips = all_skipped.iter().any(SkippedEntry::is_warning_worthy);
 
     let status = if !missing_on_local.is_empty()
         || !size_mismatches.is_empty()
         || !checksum_mismatches.is_empty()
     {
         VerificationStatus::Failed
-    } else if has_unexpected_skips {
+    } else if has_warning_skips {
         VerificationStatus::PassedWithSkipped
     } else {
         VerificationStatus::Passed

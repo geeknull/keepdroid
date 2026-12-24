@@ -124,8 +124,8 @@ pub async fn run_backup(
 
     match execution {
         Ok((summary, verification)) => {
-            let has_unexpected_skips = summary.skipped.iter().any(|s| !s.is_expected_system_skip());
-            let has_warnings = has_unexpected_skips
+            let has_warning_skips = summary.skipped.iter().any(SkippedEntry::is_warning_worthy);
+            let has_warnings = has_warning_skips
                 || !summary.case_collisions.is_empty()
                 || verification
                     .as_ref()

@@ -1293,6 +1293,11 @@ export function TransferActivityBar({
                                       : effectiveStatus === "not_started"
                                         ? t.actQueueNotStarted
                                         : t.actQueuePending;
+                    const rowCompletedCalm =
+                      effectiveStatus === "completed" ||
+                      effectiveStatus === "skipped_unchanged" ||
+                      (effectiveStatus === "completed_with_skips" &&
+                        session.status === "succeeded");
 
                     const isKnownEmpty =
                       (effectiveStatus === "completed" ||
@@ -1318,8 +1323,7 @@ export function TransferActivityBar({
                         <div className="flex min-w-0 flex-1 items-center gap-2">
                           {effectiveStatus === "transferring" || effectiveStatus === "scanning" ? (
                             <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[var(--accent-text)]" />
-                          ) : effectiveStatus === "completed" ||
-                            effectiveStatus === "skipped_unchanged" ? (
+                          ) : rowCompletedCalm ? (
                             <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
                           ) : effectiveStatus === "completed_with_skips" ||
                             effectiveStatus === "cancelled" ? (
@@ -1420,7 +1424,7 @@ export function TransferActivityBar({
                                 e.stopPropagation();
                                 openSkippedView("restricted");
                               }}
-                              className="w-24 text-right text-amber-600 hover:underline dark:text-amber-400"
+                              className="shrink-0 whitespace-nowrap text-right text-amber-600 hover:underline dark:text-amber-400"
                             >
                               {statusBadge}
                             </button>

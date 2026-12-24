@@ -444,16 +444,63 @@ pub fn is_user_storage_content_path(raw: &str) -> bool {
     !(rest.is_empty() || rest == "emulated" || rest == "self" || rest.starts_with("self/"))
 }
 
+/// Returns `true` when `raw` resides inside an Android app external data or OBB directory
+/// (`/storage/emulated/<user>/Android/data/...`, `.../Android/obb/...`, or
+/// `/storage/<UUID>/Android/data/...`).
+///
+/// Apps on non-root Android frequently create private `0600`/`0700` or app-group-only files
+/// (such as widget caches and MMKV stores) inside `Android/data` that the kernel denies to ADB.
+pub fn is_android_app_data_path(raw: &str) -> bool {
+    let p = raw.trim_end_matches('/');
+    let Some(rest) = p.strip_prefix("/storage/") else {
+        return false;
+    };
+    let after_root = if let Some(after_emulated) = rest.strip_prefix("emulated/") {
+        let Some((_, tail)) = after_emulated.split_once('/') else {
+            return false;
+        };
+        tail
+    } else if rest.starts_with("self/") || rest == "self" || rest == "emulated" {
+        return false;
+    } else {
+        let Some((_, tail)) = rest.split_once('/') else {
+            return false;
+        };
+        tail
+    };
+    after_root == "Android/data"
+        || after_root.starts_with("Android/data/")
+        || after_root == "Android/obb"
+        || after_root.starts_with("Android/obb/")
+}
+
 impl SkippedEntry {
     /// Returns `true` when this skip is an expected non-root Android system permission boundary
     /// outside user storage (such as `/data`, `/cache`, `/apex`, `/system/bin/*`, or the
     /// execute-only `/storage/emulated` wrapper).
     ///
-    /// Permission denials inside user storage (`/storage/emulated/0/...`, external SD cards)
-    /// and all I/O or filename errors return `false` so they surface as warnings for user review.
+    /// Used to separate system-area skips (`预期跳过`) from user-storage restricted skips (`受限跳过`)
+    /// in audit views and filter pills.
     pub fn is_expected_system_skip(&self) -> bool {
         matches!(self.reason, SkipReason::PermissionDenied)
             && !is_user_storage_content_path(self.path.as_str())
+    }
+
+    /// Returns `true` when this skip is an expected non-root kernel/app permission boundary
+    /// (either outside user storage OR an app-private `PermissionDenied` inside `Android/data`
+    /// or `Android/obb`). These are surfaced transparently in the skip ledger without downgrading
+    /// an otherwise clean backup from green (`Completed` / `Passed`) to amber warning.
+    pub fn is_expected_non_root_boundary(&self) -> bool {
+        matches!(self.reason, SkipReason::PermissionDenied)
+            && (!is_user_storage_content_path(self.path.as_str())
+                || is_android_app_data_path(self.path.as_str()))
+    }
+
+    /// Returns `true` when this skip should escalate the overall backup/verification status to a
+    /// warning: any non-permission error (`IoError`, unsupported filename, vanished file) or any
+    /// `PermissionDenied` inside personal user folders outside `Android/data` and `Android/obb`.
+    pub fn is_warning_worthy(&self) -> bool {
+        !self.is_expected_non_root_boundary()
     }
 }
 
