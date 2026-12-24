@@ -1,4 +1,4 @@
-//! Single-binary bilingual CLI entry point for DroidArk (`droidark`).
+//! Single-binary bilingual CLI entry point for KeepDroid (`keepdroid`).
 
 mod cli;
 
@@ -8,30 +8,30 @@ use std::str::FromStr;
 use std::sync::Mutex;
 
 use clap::ArgMatches;
-use droidark_core::adb::backend::DeviceBackend;
-use droidark_core::adb::discovery::{discover_adb, inspect_adb_status};
-use droidark_core::adb::installer::{
+use indicatif::{ProgressBar, ProgressStyle};
+use keepdroid_core::adb::backend::DeviceBackend;
+use keepdroid_core::adb::discovery::{discover_adb, inspect_adb_status};
+use keepdroid_core::adb::installer::{
     import_adb_artifact, install_platform_tools, resolve_download_urls,
 };
-use droidark_core::adb::AdbCliBackend;
-use droidark_core::apps::{export_apps, list_installed_apps};
-use droidark_core::backup::run_backup;
-use droidark_core::config::{ConfigStore, DownloadChannel, DroidArkConfig};
-use droidark_core::events::{CallbackEventSink, CoreEvent, EventSink};
-use droidark_core::files::{
+use keepdroid_core::adb::AdbCliBackend;
+use keepdroid_core::apps::{export_apps, list_installed_apps};
+use keepdroid_core::backup::run_backup;
+use keepdroid_core::config::{ConfigStore, DownloadChannel, KeepDroidConfig};
+use keepdroid_core::events::{CallbackEventSink, CoreEvent, EventSink};
+use keepdroid_core::files::{
     create_folder, delete_entry, download_path, list_directory, rename_entry, search_entries,
     upload_path,
 };
-use droidark_core::history::HistoryStore;
-use droidark_core::i18n::{format_bytes, Locale};
-use droidark_core::scanner::{resolve_online_device, scan_device};
-use droidark_core::verify::run_and_record_verification;
-use droidark_core::{
+use keepdroid_core::history::HistoryStore;
+use keepdroid_core::i18n::{format_bytes, Locale};
+use keepdroid_core::scanner::{resolve_online_device, scan_device};
+use keepdroid_core::verify::run_and_record_verification;
+use keepdroid_core::{
     BackupMode, BackupRequest, CancelToken, ChecksumAlgorithm, CoreError, CoreResult,
     DeviceConnectionKind, DeviceSerial, ExclusionReason, IncrementalCompareMode, MirrorExtraPolicy,
     RemoteEntryKind, RemotePath, RunId, ScanScope, VerificationStatus, VerifyLevel, VerifyRequest,
 };
-use indicatif::{ProgressBar, ProgressStyle};
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -91,7 +91,7 @@ async fn main() -> ExitCode {
     }
 }
 
-fn pre_detect_locale(config: &DroidArkConfig) -> Locale {
+fn pre_detect_locale(config: &KeepDroidConfig) -> Locale {
     let args: Vec<String> = std::env::args().collect();
     for (idx, arg) in args.iter().enumerate() {
         if let Some(val) = arg.strip_prefix("--lang=") {
@@ -111,7 +111,7 @@ fn pre_detect_locale(config: &DroidArkConfig) -> Locale {
 
 async fn dispatch(
     store: &ConfigStore,
-    config: &DroidArkConfig,
+    config: &KeepDroidConfig,
     locale: Locale,
     json: bool,
     matches: &ArgMatches,
@@ -150,7 +150,7 @@ async fn dispatch(
     }
 }
 
-fn open_backend(store: &ConfigStore, config: &DroidArkConfig) -> CoreResult<AdbCliBackend> {
+fn open_backend(store: &ConfigStore, config: &KeepDroidConfig) -> CoreResult<AdbCliBackend> {
     let path = discover_adb(store, config)?;
     Ok(AdbCliBackend::new(path))
 }
@@ -194,7 +194,7 @@ fn parse_checksum_algo(raw: &str) -> ChecksumAlgorithm {
 
 fn make_progress_sink(json: bool) -> Box<dyn EventSink> {
     if json {
-        return Box::new(droidark_core::NullEventSink);
+        return Box::new(keepdroid_core::NullEventSink);
     }
     let bar = Mutex::new(None::<ProgressBar>);
     Box::new(CallbackEventSink::new(move |event| match event {
@@ -314,8 +314,8 @@ async fn handle_devices(
         println!(
             "{}",
             locale.pick(
-                "No Android devices detected. Connect via USB debugging or run `droidark devices wireless connect <host:port>`.",
-                "未检测到已连接的 Android 设备。请连接 USB 调试或运行 `droidark devices wireless connect <host:port>`。"
+                "No Android devices detected. Connect via USB debugging or run `keepdroid devices wireless connect <host:port>`.",
+                "未检测到已连接的 Android 设备。请连接 USB 调试或运行 `keepdroid devices wireless connect <host:port>`。"
             )
         );
         return Ok(ExitCode::SUCCESS);
@@ -899,7 +899,7 @@ async fn handle_files(
 
 async fn handle_adb(
     store: &ConfigStore,
-    config: &DroidArkConfig,
+    config: &KeepDroidConfig,
     locale: Locale,
     json: bool,
     sub: &ArgMatches,
@@ -1036,7 +1036,7 @@ fn parse_channel(raw: &str, custom_url: Option<&String>) -> CoreResult<DownloadC
     }
 }
 
-fn print_run_summary(record: &droidark_core::RunRecord, locale: Locale) {
+fn print_run_summary(record: &keepdroid_core::RunRecord, locale: Locale) {
     println!(
         "{}: {} ({:?})",
         locale.pick("Run", "运行编号"),
@@ -1111,15 +1111,15 @@ fn print_adb_missing_guidance(locale: Locale) {
     eprintln!(
         "{}",
         locale.pick(
-            "1. Automatic install: `droidark adb install` (China network: `droidark adb install --channel china`, or add `--proxy http://127.0.0.1:7890`)",
-            "1. 自动下载安装：运行 `droidark adb install --channel china`（可加 `--proxy http://127.0.0.1:7890`）"
+            "1. Automatic install: `keepdroid adb install` (China network: `keepdroid adb install --channel china`, or add `--proxy http://127.0.0.1:7890`)",
+            "1. 自动下载安装：运行 `keepdroid adb install --channel china`（可加 `--proxy http://127.0.0.1:7890`）"
         )
     );
     eprintln!(
         "{}",
         locale.pick(
-            "2. Manual import: download platform-tools ZIP and run `droidark adb import <path-to-zip-or-adb>`",
-            "2. 手动导入兜底：下载 platform-tools 压缩包或指定已有 adb，运行 `droidark adb import <文件路径>`"
+            "2. Manual import: download platform-tools ZIP and run `keepdroid adb import <path-to-zip-or-adb>`",
+            "2. 手动导入兜底：下载 platform-tools 压缩包或指定已有 adb，运行 `keepdroid adb import <文件路径>`"
         )
     );
     if !urls.is_empty() {

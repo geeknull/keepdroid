@@ -835,59 +835,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "droidark-cli"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "clap",
- "droidark-core",
- "indicatif",
- "serde_json",
- "tempfile",
- "tokio",
-]
-
-[[package]]
-name = "droidark-core"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "base64 0.22.1",
- "chrono",
- "dirs 6.0.0",
- "futures-util",
- "hex",
- "md-5",
- "reqwest 0.12.28",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "unicode-normalization",
- "uuid",
- "walkdir",
- "zip",
-]
-
-[[package]]
-name = "droidark-desktop"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "dirs 6.0.0",
- "droidark-core",
- "libc",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tokio",
-]
-
-[[package]]
 name = "dtoa"
 version = "1.0.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1882,6 +1829,59 @@ checksum = "72c22d99362c7aac7d77efab6b49c2181674b165d7e6e7c755b3432ded64bf51"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "keepdroid-cli"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "clap",
+ "indicatif",
+ "keepdroid-core",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "keepdroid-core"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "chrono",
+ "dirs 6.0.0",
+ "futures-util",
+ "hex",
+ "md-5",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "unicode-normalization",
+ "uuid",
+ "walkdir",
+ "zip",
+]
+
+[[package]]
+name = "keepdroid-desktop"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "dirs 6.0.0",
+ "keepdroid-core",
+ "libc",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tokio",
 ]
 
 [[package]]

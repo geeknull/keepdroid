@@ -1,7 +1,7 @@
-import type { Locale } from "../types/droidark";
+import type { Locale } from "../types/keepdroid";
 
 const enUS = {
-  appName: "DroidArk",
+  appName: "KeepDroid",
   navWorkspace: "Files & Backup",
   navHistory: "History",
   navSettings: "Settings",
@@ -186,7 +186,7 @@ const enUS = {
   summaryModeSnapshot: "Creates a new dated folder on Mac; previous archives stay untouched.",
   summaryModeAppend: "Copies only new or changed files into the open Mac folder; never deletes Mac files.",
   summaryModeMirrorQuarantine:
-    "Matches the open Mac folder to the phone; deleted phone files move safely to _droidark_removed/.",
+    "Matches the open Mac folder to the phone; deleted phone files move safely to _keepdroid_removed/.",
   summaryModeMirrorDelete:
     "Matches the open Mac folder to the phone; extra Mac files will be permanently deleted.",
 
@@ -201,7 +201,7 @@ const enUS = {
   optExportApps: "Export installed-apps.json",
   optExportApks: "Also export third-party APKs",
   optMirrorPolicyLabel: "Extra Files on Mac (Mirror Sync)",
-  optMirrorQuarantine: "Move to _droidark_removed/ (Safe default)",
+  optMirrorQuarantine: "Move to _keepdroid_removed/ (Safe default)",
   optMirrorDelete: "Permanently delete extras",
   optMirrorDeleteConfirm: "Confirm permanent deletion in Mirror Sync",
 
@@ -318,7 +318,7 @@ const enUS = {
 export type TranslationKeys = typeof enUS;
 
 const zhCN: TranslationKeys = {
-  appName: "DroidArk",
+  appName: "KeepDroid",
   navWorkspace: "文件与备份",
   navHistory: "历史记录",
   navSettings: "设置",
@@ -502,7 +502,7 @@ const zhCN: TranslationKeys = {
   summaryModeSnapshot: "在右侧新建独立日期文件夹，不改动旧备份。",
   summaryModeAppend: "直接写入右侧文件夹，只复制新增或变更文件，绝不删除电脑已有文件。",
   summaryModeMirrorQuarantine:
-    "让右侧文件夹与手机保持完全一致；手机已删的多余文件会移入 _droidark_removed/ 隔离区。",
+    "让右侧文件夹与手机保持完全一致；手机已删的多余文件会移入 _keepdroid_removed/ 隔离区。",
   summaryModeMirrorDelete:
     "让右侧文件夹与手机保持完全一致；电脑上的多余文件将被永久删除。",
 
@@ -517,7 +517,7 @@ const zhCN: TranslationKeys = {
   optExportApps: "导出应用清单（installed-apps.json）",
   optExportApks: "同时导出第三方 APK",
   optMirrorPolicyLabel: "完全同步的多余文件处理",
-  optMirrorQuarantine: "移入隔离区 _droidark_removed/（默认）",
+  optMirrorQuarantine: "移入隔离区 _keepdroid_removed/（默认）",
   optMirrorDelete: "永久删除多余文件",
   optMirrorDeleteConfirm: "确认永久删除本机多余文件",
 

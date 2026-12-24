@@ -1,30 +1,30 @@
-//! Behavior-focused integration tests for `droidark-core` using `FakeDeviceBackend`
+//! Behavior-focused integration tests for `keepdroid-core` using `FakeDeviceBackend`
 //! and real temporary host directories.
 
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::Path;
 
-use droidark_core::adb::backend::{DeviceBackend, FakeDeviceBackend, MountEntry};
-use droidark_core::adb::cli_backend::{
+use keepdroid_core::adb::backend::{DeviceBackend, FakeDeviceBackend, MountEntry};
+use keepdroid_core::adb::cli_backend::{
     parse_adb_devices_output, parse_shell_stderr_skips, parse_stat_scan_output, shell_escape,
 };
-use droidark_core::adb::installer::{extract_platform_tools_zip, resolve_download_urls};
-use droidark_core::adb::mount::{parse_mountinfo, plan_mount_dedup};
-use droidark_core::backup::run_backup;
-use droidark_core::config::{ConfigStore, DownloadChannel, DroidArkConfig};
-use droidark_core::files::{
+use keepdroid_core::adb::installer::{extract_platform_tools_zip, resolve_download_urls};
+use keepdroid_core::adb::mount::{parse_mountinfo, plan_mount_dedup};
+use keepdroid_core::backup::run_backup;
+use keepdroid_core::config::{ConfigStore, DownloadChannel, KeepDroidConfig};
+use keepdroid_core::files::{
     create_folder, delete_entry, download_path, list_directory, preview_file, rename_entry,
     search_entries, upload_path, MAX_TEXT_PREVIEW_BYTES,
 };
-use droidark_core::history::HistoryStore;
-use droidark_core::planner::{build_backup_plan, index_local_backup_dir, resolve_local_paths};
-use droidark_core::scanner::{resolve_online_device, scan_device};
-use droidark_core::verify::{
+use keepdroid_core::history::HistoryStore;
+use keepdroid_core::planner::{build_backup_plan, index_local_backup_dir, resolve_local_paths};
+use keepdroid_core::scanner::{resolve_online_device, scan_device};
+use keepdroid_core::verify::{
     reconcile_verification, reconcile_verification_with_baseline, run_and_record_verification,
     run_verification,
 };
-use droidark_core::{
+use keepdroid_core::{
     BackupMode, BackupRequest, CancelToken, ChecksumAlgorithm, CoreError, CoreResult,
     DeviceConnectionKind, DeviceInfo, DeviceSerial, DeviceState, ExclusionReason, FilePreview,
     IncrementalCompareMode, InstalledApp, LiveChangeKind, Locale, MirrorExtraPolicy,
@@ -375,7 +375,7 @@ async fn snapshot_backup_isolates_locked_cache_verifies_and_persists_shared_hist
         .join("storage/ABCD-1234/Music/track's \"1\".flac")
         .is_file());
 
-    // App inventory and both split APKs exported into `_droidark_meta/`.
+    // App inventory and both split APKs exported into `_keepdroid_meta/`.
     assert!(dest.join(META_DIR_NAME).join(INSTALLED_APPS_FILE).is_file());
     assert!(dest
         .join(META_DIR_NAME)
@@ -401,12 +401,12 @@ async fn snapshot_backup_isolates_locked_cache_verifies_and_persists_shared_hist
     let md_zh = history
         .load_report_markdown(&record.run_id, Locale::ZhCn)
         .unwrap();
-    assert!(md_zh.contains("DroidArk 备份与校验审计报告"));
+    assert!(md_zh.contains("KeepDroid 备份与校验审计报告"));
     assert!(md_zh.contains("widget_lock.bin"));
     let md_en = history
         .load_report_markdown(&record.run_id, Locale::EnUs)
         .unwrap();
-    assert!(md_en.contains("DroidArk Audit Report"));
+    assert!(md_en.contains("KeepDroid Audit Report"));
     assert!(md_en.contains("widget_lock.bin"));
 }
 
@@ -539,7 +539,7 @@ async fn incremental_append_fast_and_checksum_modes_and_mirror_quarantine_safety
 
     // Strict Checksum incremental + ExactMirror (Quarantine):
     // - Detects and updates `same_size.txt` to `BBBB`
-    // - Moves `to_delete.txt` into `_droidark_removed/<run-id>/...` (NOT hard deleted)
+    // - Moves `to_delete.txt` into `_keepdroid_removed/<run-id>/...` (NOT hard deleted)
     // - Ignores `.DS_Store`
     // - PROTECTS `Protected/important.txt` because `/storage/emulated/0/Protected` was unreadable!
     let mirror_checksum_req = BackupRequest {
@@ -606,7 +606,7 @@ fn unicode_nfc_normalization_and_lossless_case_collision_resolution() {
     fs::write(dir.join(".DS_Store"), b"noise").unwrap();
     fs::write(dir.join("Thumbs.db"), b"noise").unwrap();
 
-    let remote_manifest = droidark_core::RemoteTreeManifest {
+    let remote_manifest = keepdroid_core::RemoteTreeManifest {
         files: vec![RemoteFileEntry {
             path: RemotePath::parse(format!("/storage/emulated/0/Notes/{nfc_name}")).unwrap(),
             size_bytes: 7,
@@ -653,7 +653,7 @@ fn unicode_nfc_normalization_and_lossless_case_collision_resolution() {
     let p_upper = map[&colliding_files[0].path].clone();
     let p_lower = map[&colliding_files[1].path].clone();
     assert_eq!(p_upper, "storage/emulated/0/DCIM/Photo.jpg");
-    assert!(p_lower.contains("__droidark_case_"));
+    assert!(p_lower.contains("__keepdroid_case_"));
     assert!(p_lower.ends_with(".jpg"));
 
     // Write both files and verify the reverse-mapped local index matches both remote files cleanly.
@@ -668,7 +668,7 @@ fn unicode_nfc_normalization_and_lossless_case_collision_resolution() {
     )
     .unwrap();
 
-    let case_manifest = droidark_core::RemoteTreeManifest {
+    let case_manifest = keepdroid_core::RemoteTreeManifest {
         files: colliding_files,
         directories: vec![RemotePath::parse("/storage/emulated/0/DCIM").unwrap()],
         excluded: Vec::new(),
@@ -907,10 +907,10 @@ symbolic link|15|1700000003|/sdcard
     // 5. Atomic ConfigStore round-trip.
     let tmp = tempdir().unwrap();
     let cfg_store = ConfigStore::open_at(tmp.path().join("home"));
-    let cfg = DroidArkConfig {
+    let cfg = KeepDroidConfig {
         locale: Locale::ZhCn,
         proxy_url: Some("http://127.0.0.1:7890".to_string()),
-        ..DroidArkConfig::default()
+        ..KeepDroidConfig::default()
     };
     cfg_store.save(&cfg).unwrap();
     let reloaded = cfg_store.load().unwrap();
@@ -995,7 +995,7 @@ async fn streaming_backup_heals_silent_adb_dir_pull_omissions_and_emits_queue_ev
 
     let recorded_events = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let sink_events = recorded_events.clone();
-    let sink = droidark_core::events::CallbackEventSink::new(move |ev| {
+    let sink = keepdroid_core::events::CallbackEventSink::new(move |ev| {
         sink_events.lock().unwrap().push(ev);
     });
 
@@ -1068,22 +1068,22 @@ async fn streaming_backup_heals_silent_adb_dir_pull_omissions_and_emits_queue_ev
     assert!(ver
         .skipped_on_device
         .iter()
-        .all(droidark_core::SkippedEntry::is_expected_system_skip));
+        .all(keepdroid_core::SkippedEntry::is_expected_system_skip));
     assert_eq!(record.status, RunStatus::Completed);
 
     // Queue lifecycle transitions and scan completion lock were emitted.
     let events = recorded_events.lock().unwrap();
     assert!(events.iter().any(|e| matches!(
         e,
-        droidark_core::events::CoreEvent::QueueItemUpdated { status, .. } if status == "pending"
+        keepdroid_core::events::CoreEvent::QueueItemUpdated { status, .. } if status == "pending"
     )));
     assert!(events.iter().any(|e| matches!(
         e,
-        droidark_core::events::CoreEvent::QueueItemUpdated { status, .. } if status == "completed"
+        keepdroid_core::events::CoreEvent::QueueItemUpdated { status, .. } if status == "completed"
     )));
     assert!(events.iter().any(|e| matches!(
         e,
-        droidark_core::events::CoreEvent::TransferProgress {
+        keepdroid_core::events::CoreEvent::TransferProgress {
             scanning_active: false,
             ..
         }
@@ -1384,8 +1384,8 @@ async fn cancelling_backup_with_full_channel_exits_promptly_without_deadlock() {
     let history = HistoryStore::open_at(tmp.path().join("history"));
 
     let cancel_trigger = cancel.clone();
-    let sink = droidark_core::CallbackEventSink::new(move |ev| {
-        if let droidark_core::CoreEvent::QueueItemUpdated { status, .. } = ev {
+    let sink = keepdroid_core::CallbackEventSink::new(move |ev| {
+        if let keepdroid_core::CoreEvent::QueueItemUpdated { status, .. } = ev {
             if status == "transferring" {
                 cancel_trigger.cancel();
             }
@@ -1427,7 +1427,7 @@ async fn isolation_emits_live_progress_and_skips_already_landed_subtrees() {
     use std::sync::{Arc, Mutex};
 
     use async_trait::async_trait;
-    use droidark_core::adb::backend::{DirListing, PullOutcome, TransferProgressTick};
+    use keepdroid_core::adb::backend::{DirListing, PullOutcome, TransferProgressTick};
 
     /// Wraps `FakeDeviceBackend` to simulate a real `adb pull -a` that copies one clean package
     /// completely (`com.example.notes`) before aborting on a locked file (`com.example.locked`),
@@ -1661,7 +1661,7 @@ async fn isolation_emits_live_progress_and_skips_already_landed_subtrees() {
 
     let events = Arc::new(Mutex::new(Vec::new()));
     let events_sink = events.clone();
-    let sink = droidark_core::CallbackEventSink::new(move |ev| {
+    let sink = keepdroid_core::CallbackEventSink::new(move |ev| {
         events_sink.lock().unwrap().push(ev);
     });
 
@@ -1692,7 +1692,7 @@ async fn isolation_emits_live_progress_and_skips_already_landed_subtrees() {
     let captured = events.lock().unwrap();
     assert!(captured.iter().any(|e| matches!(
         e,
-        droidark_core::CoreEvent::QueueItemUpdated {
+        keepdroid_core::CoreEvent::QueueItemUpdated {
             status,
             completed_bytes,
             current_file: Some(cf),
@@ -1703,7 +1703,7 @@ async fn isolation_emits_live_progress_and_skips_already_landed_subtrees() {
     )));
     assert!(captured.iter().any(|e| matches!(
         e,
-        droidark_core::CoreEvent::TransferProgress {
+        keepdroid_core::CoreEvent::TransferProgress {
             current_item,
             completed_bytes,
             ..
@@ -1726,13 +1726,13 @@ async fn isolation_emits_live_progress_and_skips_already_landed_subtrees() {
 
     // Conversely, a `PermissionDenied` inside a personal folder outside `Android/data` (e.g. DCIM)
     // or an I/O error MUST still be classified as warning-worthy.
-    let personal_skip = droidark_core::SkippedEntry {
+    let personal_skip = keepdroid_core::SkippedEntry {
         path: RemotePath::parse("/storage/emulated/0/DCIM/Camera/locked.jpg").unwrap(),
         reason: SkipReason::PermissionDenied,
         detail: None,
     };
     assert!(personal_skip.is_warning_worthy());
-    let io_skip = droidark_core::SkippedEntry {
+    let io_skip = keepdroid_core::SkippedEntry {
         path: RemotePath::parse("/storage/emulated/0/Android/data/com.example.app/file.bin")
             .unwrap(),
         reason: SkipReason::IoError {
@@ -1749,7 +1749,7 @@ async fn cli_backend_stall_watchdog_aborts_hung_adb_pull_promptly() {
     use std::os::unix::fs::PermissionsExt;
     use std::time::Duration;
 
-    use droidark_core::adb::cli_backend::AdbCliBackend;
+    use keepdroid_core::adb::cli_backend::AdbCliBackend;
 
     let tmp = tempdir().unwrap();
     let fake_adb = tmp.path().join("fake-adb.sh");

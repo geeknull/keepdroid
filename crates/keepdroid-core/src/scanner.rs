@@ -525,7 +525,7 @@ pub fn detect_storage_hints(
             if count > 0 || manifest.directories.iter().any(|d| d == &target) {
                 let msg = if locale.is_zh() {
                     format!(
-                        "发现高价值 Android/data 目录：{}（{} 个文件，{}），DroidArk 默认完整包含",
+                        "发现高价值 Android/data 目录：{}（{} 个文件，{}），KeepDroid 默认完整包含",
                         zh_label,
                         count,
                         format_bytes(bytes)

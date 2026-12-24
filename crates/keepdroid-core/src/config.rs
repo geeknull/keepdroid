@@ -1,4 +1,4 @@
-//! Persistent configuration store under `~/.droidark/config.json`.
+//! Persistent configuration store under `~/.keepdroid/config.json`.
 
 use std::path::{Path, PathBuf};
 
@@ -8,8 +8,8 @@ use crate::error::{CoreError, CoreResult};
 use crate::i18n::Locale;
 use crate::types::{IncrementalCompareMode, VerifyLevel};
 
-/// Environment variable that overrides the default `~/.droidark` home directory.
-pub const DROIDARK_HOME_ENV: &str = "DROIDARK_HOME";
+/// Environment variable that overrides the default `~/.keepdroid` home directory.
+pub const KEEPDROID_HOME_ENV: &str = "KEEPDROID_HOME";
 
 /// Preferred download channel for automatic `platform-tools` installation.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -44,7 +44,7 @@ pub enum ThemePreference {
 
 /// Persistent user configuration shared between CLI and Desktop.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct DroidArkConfig {
+pub struct KeepDroidConfig {
     /// Active UI and CLI language.
     #[serde(default = "Locale::detect_from_env")]
     pub locale: Locale,
@@ -71,7 +71,7 @@ pub struct DroidArkConfig {
     pub default_backup_dir: Option<PathBuf>,
 }
 
-impl Default for DroidArkConfig {
+impl Default for KeepDroidConfig {
     fn default() -> Self {
         Self {
             locale: Locale::detect_from_env(),
@@ -86,9 +86,9 @@ impl Default for DroidArkConfig {
     }
 }
 
-/// Resolves the DroidArk data directory (`$DROIDARK_HOME` or `~/.droidark`).
+/// Resolves the KeepDroid data directory (`$KEEPDROID_HOME` or `~/.keepdroid`).
 pub fn resolve_data_dir() -> CoreResult<PathBuf> {
-    if let Ok(custom) = std::env::var(DROIDARK_HOME_ENV) {
+    if let Ok(custom) = std::env::var(KEEPDROID_HOME_ENV) {
         let trimmed = custom.trim();
         if !trimmed.is_empty() {
             return Ok(PathBuf::from(trimmed));
@@ -98,17 +98,17 @@ pub fn resolve_data_dir() -> CoreResult<PathBuf> {
     let home = dirs::home_dir().ok_or_else(|| CoreError::ConfigError {
         detail: "unable to determine user home directory".to_string(),
     })?;
-    Ok(home.join(".droidark"))
+    Ok(home.join(".keepdroid"))
 }
 
-/// Atomic file-backed store for [`DroidArkConfig`].
+/// Atomic file-backed store for [`KeepDroidConfig`].
 #[derive(Clone, Debug)]
 pub struct ConfigStore {
     data_dir: PathBuf,
 }
 
 impl ConfigStore {
-    /// Opens a config store rooted at the default DroidArk data directory.
+    /// Opens a config store rooted at the default KeepDroid data directory.
     pub fn open_default() -> CoreResult<Self> {
         Ok(Self {
             data_dir: resolve_data_dir()?,
@@ -142,11 +142,11 @@ impl ConfigStore {
         self.data_dir.join("history")
     }
 
-    /// Loads `config.json`, returning [`DroidArkConfig::default`] when the file does not exist yet.
-    pub fn load(&self) -> CoreResult<DroidArkConfig> {
+    /// Loads `config.json`, returning [`KeepDroidConfig::default`] when the file does not exist yet.
+    pub fn load(&self) -> CoreResult<KeepDroidConfig> {
         let path = self.config_path();
         if !path.exists() {
-            return Ok(DroidArkConfig::default());
+            return Ok(KeepDroidConfig::default());
         }
         let raw = std::fs::read_to_string(&path).map_err(|err| CoreError::ConfigError {
             detail: format!("failed to read {}: {err}", path.display()),
@@ -157,7 +157,7 @@ impl ConfigStore {
     }
 
     /// Atomically writes `config.json` via a sibling temporary file and rename.
-    pub fn save(&self, config: &DroidArkConfig) -> CoreResult<()> {
+    pub fn save(&self, config: &KeepDroidConfig) -> CoreResult<()> {
         std::fs::create_dir_all(&self.data_dir)?;
         let path = self.config_path();
         let tmp = self

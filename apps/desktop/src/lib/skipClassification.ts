@@ -1,7 +1,7 @@
-import type { RunRecord, SkipReason } from "../types/droidark";
+import type { RunRecord, SkipReason } from "../types/keepdroid";
 
 /**
- * Mirrors `droidark_core::types::is_user_storage_content_path`:
+ * Mirrors `keepdroid_core::types::is_user_storage_content_path`:
  * returns true for user-storage volumes and paths inside them (`/storage/emulated/0/...`,
  * `/storage/emulated/999/...`, `/storage/<UUID>/...`), while treating Android's execute-only
  * `/storage/emulated` and `/storage/self` wrappers as system boundaries.
@@ -24,7 +24,7 @@ export function isUserStorageContentPath(rawPath: string): boolean {
 }
 
 /**
- * Mirrors `droidark_core::types::is_android_app_data_path`:
+ * Mirrors `keepdroid_core::types::is_android_app_data_path`:
  * returns true for paths inside `/storage/emulated/<user>/Android/data/...`, `.../Android/obb/...`,
  * or `/storage/<UUID>/Android/data|obb/...`.
  */
@@ -65,7 +65,7 @@ export function isExpectedSystemSkip(path: string, reason: SkipReason | { kind: 
 }
 
 /**
- * Mirrors `droidark_core::types::SkippedEntry::is_warning_worthy`:
+ * Mirrors `keepdroid_core::types::SkippedEntry::is_warning_worthy`:
  * returns true only when a skip should downgrade the overall run/verification status from green
  * to amber warning (any non-permission error, or `permission_denied` in personal folders outside
  * `Android/data` and `Android/obb`).

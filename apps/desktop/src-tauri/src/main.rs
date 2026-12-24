@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    droidark_desktop_lib::run();
+    keepdroid_desktop_lib::run();
 }

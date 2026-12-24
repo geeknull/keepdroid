@@ -24,7 +24,7 @@ import type {
   LiveDeviceChange,
   Locale,
   RunRecord,
-} from "../types/droidark";
+} from "../types/keepdroid";
 
 interface HistoryViewProps {
   runs: RunRecord[];

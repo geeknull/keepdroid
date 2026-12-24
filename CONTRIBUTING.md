@@ -1,6 +1,6 @@
-# Contributing to DroidArk
+# Contributing to KeepDroid
 
-Contributions are welcome across the shared Rust engine (`crates/droidark-core`), the CLI (`crates/droidark-cli`), the Tauri v2 desktop app (`apps/desktop`), and bilingual documentation.
+Contributions are welcome across the shared Rust engine (`crates/keepdroid-core`), the CLI (`crates/keepdroid-cli`), the Tauri v2 desktop app (`apps/desktop`), and bilingual documentation.
 
 ## Development setup
 
@@ -30,10 +30,10 @@ APPLE_SIGNING_IDENTITY="Developer ID Application: <Your Name> (<Team ID>)" \
 
 ## Architecture rules
 
-- Keep backup, scanning, mount deduplication, verification, and ADB protocol logic inside `crates/droidark-core`.
-- Keep `crates/droidark-cli` and `apps/desktop/src-tauri` as thin shells over `droidark-core`.
+- Keep backup, scanning, mount deduplication, verification, and ADB protocol logic inside `crates/keepdroid-core`.
+- Keep `crates/keepdroid-cli` and `apps/desktop/src-tauri` as thin shells over `keepdroid-core`.
 - Never silently skip directories such as `/sdcard/Android/data` or `/sdcard/Android/obb`. Every skipped or deduplicated path must be recorded in the audit report.
-- Never silently hard-delete host files in mirror mode. Move extras into `_droidark_removed/<run-id>/` unless the caller explicitly requests permanent deletion.
+- Never silently hard-delete host files in mirror mode. Move extras into `_keepdroid_removed/<run-id>/` unless the caller explicitly requests permanent deletion.
 - Never commit personal usernames, local absolute paths, private device serials, or real user data.
 
 ## Required checks before opening a pull request
@@ -59,4 +59,4 @@ Use Conventional Commits with concise, imperative subjects:
 
 ## Licensing
 
-By contributing to DroidArk, you agree that your contributions are dual-licensed under MIT and Apache-2.0 as described in [LICENSE](LICENSE).
+By contributing to KeepDroid, you agree that your contributions are dual-licensed under MIT and Apache-2.0 as described in [LICENSE](LICENSE).

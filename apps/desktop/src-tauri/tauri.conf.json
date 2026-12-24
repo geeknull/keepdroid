@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "DroidArk",
+  "productName": "KeepDroid",
   "version": "0.1.0",
-  "identifier": "dev.droidark.desktop",
+  "identifier": "dev.keepdroid.desktop",
   "build": {
     "beforeDevCommand": "pnpm dev",
     "devUrl": "http://localhost:1420",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "DroidArk",
+        "title": "KeepDroid",
         "width": 1220,
         "height": 800,
         "minWidth": 960,

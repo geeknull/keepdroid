@@ -1,6 +1,6 @@
-//! Shared core engine for DroidArk.
+//! Shared core engine for KeepDroid.
 //!
-//! `droidark-core` owns ADB discovery and installation, wired and wireless device
+//! `keepdroid-core` owns ADB discovery and installation, wired and wireless device
 //! management, best-effort storage and root (`/`) scanning with mount deduplication,
 //! streaming backups with recursive error isolation, independent verification,
 //! companion file management, and shared run history persistence.
@@ -23,7 +23,7 @@ pub mod types;
 pub mod verify;
 
 pub use cancel::CancelToken;
-pub use config::{ConfigStore, DownloadChannel, DroidArkConfig, ThemePreference};
+pub use config::{ConfigStore, DownloadChannel, KeepDroidConfig, ThemePreference};
 pub use error::{CoreError, CoreResult};
 pub use events::{CallbackEventSink, CoreEvent, EventSink, NullEventSink};
 pub use i18n::Locale;

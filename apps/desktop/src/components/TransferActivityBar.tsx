@@ -20,7 +20,7 @@ import {
 import type { TranslationKeys } from "../i18n/translations";
 import { formatBytes } from "../lib/format";
 import { isExpectedSystemSkip } from "../lib/skipClassification";
-import type { CoreEvent, DevicePackageHint, Locale } from "../types/droidark";
+import type { CoreEvent, DevicePackageHint, Locale } from "../types/keepdroid";
 import { ActionDialog } from "./ActionDialog";
 import { DirectoryBadgeTip } from "./DirectoryBadgeTip";
 import { ReadOnlyArchiveBrowser } from "./ReadOnlyArchiveBrowser";
@@ -364,7 +364,7 @@ function computeLiveRateAndEta(params: {
   };
 }
 
-const DRAWER_HEIGHT_STORAGE_KEY = "droidark.activityDrawerHeight";
+const DRAWER_HEIGHT_STORAGE_KEY = "keepdroid.activityDrawerHeight";
 const DEFAULT_DRAWER_HEIGHT = 240;
 const MIN_DRAWER_HEIGHT = 140;
 

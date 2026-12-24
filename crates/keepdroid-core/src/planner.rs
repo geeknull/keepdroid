@@ -24,7 +24,7 @@ pub struct LocalFileEntry {
     pub mtime_secs: i64,
 }
 
-/// Complete local directory snapshot excluding host metadata noise and DroidArk reserved directories.
+/// Complete local directory snapshot excluding host metadata noise and KeepDroid reserved directories.
 #[derive(Clone, Debug, Default)]
 pub struct LocalTreeIndex {
     /// Indexed files keyed by NFC-normalized relative path (after reverse-mapping case collisions).
@@ -83,7 +83,7 @@ pub struct BackupPlan {
     pub skipped_unchanged_files: u64,
     /// Bytes of existing local files skipped as unchanged.
     pub skipped_unchanged_bytes: u64,
-    /// Lossless case-collision records to persist in `_droidark_meta/case-collisions.json`.
+    /// Lossless case-collision records to persist in `_keepdroid_meta/case-collisions.json`.
     pub case_collisions: Vec<CaseCollisionRecord>,
     /// Extra host files to quarantine or delete in [`BackupMode::ExactMirror`].
     pub mirror_extras: Vec<MirrorExtraAction>,
@@ -102,8 +102,8 @@ pub fn is_host_metadata_noise_path(rel_path: &str) -> bool {
     is_host_metadata_noise(file_name)
 }
 
-/// Returns `true` if a relative path resides inside DroidArk's reserved metadata or quarantine dirs.
-pub fn is_reserved_droidark_path(rel_path: &str) -> bool {
+/// Returns `true` if a relative path resides inside KeepDroid's reserved metadata or quarantine dirs.
+pub fn is_reserved_keepdroid_path(rel_path: &str) -> bool {
     let trimmed = rel_path.trim_start_matches('/');
     trimmed == META_DIR_NAME
         || trimmed.starts_with(&format!("{META_DIR_NAME}/"))
@@ -122,8 +122,8 @@ pub fn detect_volume_case_insensitive(dir: &Path) -> bool {
     };
 
     let nonce = &uuid::Uuid::new_v4().simple().to_string()[..8];
-    let lower = probe_root.join(format!(".droidark_case_probe_{nonce}_a"));
-    let upper = probe_root.join(format!(".droidark_case_probe_{nonce}_A"));
+    let lower = probe_root.join(format!(".keepdroid_case_probe_{nonce}_a"));
+    let upper = probe_root.join(format!(".keepdroid_case_probe_{nonce}_A"));
 
     if std::fs::write(&lower, b"probe").is_err() {
         return cfg!(any(target_os = "macos", windows));
@@ -160,7 +160,7 @@ pub fn index_local_backup_dir(
             continue;
         }
         let rel_str = rel.to_string_lossy().replace('\\', "/");
-        if is_reserved_droidark_path(&rel_str) {
+        if is_reserved_keepdroid_path(&rel_str) {
             continue;
         }
 
@@ -489,9 +489,9 @@ fn disambiguate_collision_path(rel_path: &str, original_remote: &str) -> String 
 
     let renamed = match file_name.rsplit_once('.') {
         Some((stem, ext)) if !stem.is_empty() => {
-            format!("{stem}__droidark_case_{tag}.{ext}")
+            format!("{stem}__keepdroid_case_{tag}.{ext}")
         }
-        _ => format!("{file_name}__droidark_case_{tag}"),
+        _ => format!("{file_name}__keepdroid_case_{tag}"),
     };
 
     match parent {

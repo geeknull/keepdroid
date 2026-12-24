@@ -3,12 +3,12 @@
 <plist version="1.0">
 <dict>
 	<key>NSDesktopFolderUsageDescription</key>
-	<string>DroidArk needs access to your Desktop folder to browse local directories and save Android backups.</string>
+	<string>KeepDroid needs access to your Desktop folder to browse local directories and save Android backups.</string>
 	<key>NSDocumentsFolderUsageDescription</key>
-	<string>DroidArk needs access to your Documents folder to browse local directories and save Android backups.</string>
+	<string>KeepDroid needs access to your Documents folder to browse local directories and save Android backups.</string>
 	<key>NSDownloadsFolderUsageDescription</key>
-	<string>DroidArk needs access to your Downloads folder to browse local directories and save Android backups.</string>
+	<string>KeepDroid needs access to your Downloads folder to browse local directories and save Android backups.</string>
 	<key>NSRemovableVolumesUsageDescription</key>
-	<string>DroidArk needs access to external drives so you can browse and save Android backups directly to removable storage.</string>
+	<string>KeepDroid needs access to external drives so you can browse and save Android backups directly to removable storage.</string>
 </dict>
 </plist>

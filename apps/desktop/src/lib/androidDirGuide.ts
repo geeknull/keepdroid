@@ -1,4 +1,4 @@
-import type { DevicePackageHint, Locale } from "../types/droidark";
+import type { DevicePackageHint, Locale } from "../types/keepdroid";
 
 export type DirectoryTagTone = "personal" | "ecosystem" | "muted" | "cache";
 
@@ -28,7 +28,7 @@ interface BilingualTip {
 
 /**
  * Curated Android root (`/`) partition and mount guide, authored directly from AOSP and Linux
- * filesystem conventions under DroidArk's MIT/Apache-2.0 dual license.
+ * filesystem conventions under KeepDroid's MIT/Apache-2.0 dual license.
  */
 const ROOT_DIR_GUIDE: Record<string, BilingualTip> = {
   "/storage": {
@@ -556,9 +556,9 @@ const USER_STORAGE_GUIDE: Record<string, BilingualTip> = {
     enTag: "App Data",
     tone: "ecosystem",
     zhShort: "应用外部数据目录",
-    zhDetail: "按应用包名存放各应用的外部文件与缓存（files / cache）；DroidArk 不会静默跳过此目录。",
+    zhDetail: "按应用包名存放各应用的外部文件与缓存（files / cache）；KeepDroid 不会静默跳过此目录。",
     enShort: "App external data",
-    enDetail: "Stores per-package external app files and caches (files / cache). Explicitly included by DroidArk.",
+    enDetail: "Stores per-package external app files and caches (files / cache). Explicitly included by KeepDroid.",
   },
   "android/obb": {
     zhTag: "扩展数据包",

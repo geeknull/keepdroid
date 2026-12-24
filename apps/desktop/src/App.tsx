@@ -26,18 +26,18 @@ import type {
   AdbStatus,
   DeviceInfo,
   DevicePackageHint,
-  DroidArkConfig,
+  KeepDroidConfig,
   Locale,
   RunRecord,
   ThemePreference,
-} from "./types/droidark";
+} from "./types/keepdroid";
 import { HistoryView } from "./views/HistoryView";
 import { SettingsView } from "./views/SettingsView";
 import { WorkbenchView } from "./views/WorkbenchView";
 
 type NavTab = "workspace" | "history" | "settings";
 
-const DEFAULT_CONFIG: DroidArkConfig = {
+const DEFAULT_CONFIG: KeepDroidConfig = {
   locale: "zh-CN",
   adb_path: null,
   download_channel: { kind: "auto" },
@@ -59,7 +59,7 @@ function applyThemeClass(theme: ThemePreference): void {
 export default function App() {
   const [nav, setNav] = useState<NavTab>("workspace");
   const [lastMainNav, setLastMainNav] = useState<"workspace" | "history">("workspace");
-  const [config, setConfig] = useState<DroidArkConfig>(DEFAULT_CONFIG);
+  const [config, setConfig] = useState<KeepDroidConfig>(DEFAULT_CONFIG);
   const [adbStatus, setAdbStatus] = useState<AdbStatus | null>(null);
   const [devices, setDevices] = useState<DeviceInfo[]>([]);
   const [selectedSerial, setSelectedSerial] = useState<string>("");
@@ -219,7 +219,25 @@ export default function App() {
         }}
       >
         <div className="flex items-center gap-2.5">
-          <span className="px-1 text-sm font-semibold tracking-tight">{t.appName}</span>
+          <div className="flex items-center gap-2 px-0.5">
+            <svg
+              viewBox="0 0 1024 1024"
+              className="h-5 w-5 shrink-0 rounded-[5px] ring-1 ring-black/10 dark:ring-white/15"
+              aria-hidden="true"
+            >
+              <rect x="0" y="0" width="1024" height="1024" rx="224" ry="224" fill="#F2F5F8" />
+              <line x1="376" y1="208" x2="426" y2="294" stroke="#14B981" strokeWidth="28" strokeLinecap="round" />
+              <line x1="648" y1="208" x2="598" y2="294" stroke="#14B981" strokeWidth="28" strokeLinecap="round" />
+              <path d="M 301 452 A 211 196 0 0 1 723 452 Z" fill="#14B981" />
+              <circle cx="416" cy="364" r="22" fill="#FFFFFF" />
+              <circle cx="608" cy="364" r="22" fill="#FFFFFF" />
+              <path d="M 233 514 H 791 V 776 A 42 42 0 0 1 749 818 H 275 A 42 42 0 0 1 233 776 Z" fill="#21293C" />
+              <rect x="205" y="439" width="614" height="96" rx="22" ry="22" fill="#21293C" />
+              <rect x="384" y="598" width="256" height="154" rx="22" ry="22" fill="#FFFFFF" />
+              <path d="M 462 676 L 496 710 L 564 642" fill="none" stroke="#14B981" strokeWidth="30" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            <span className="text-sm font-semibold tracking-tight">{t.appName}</span>
+          </div>
           <div className="h-4 w-px" style={{ backgroundColor: "var(--border-hairline)" }} />
 
           <div className="flex items-center gap-2">

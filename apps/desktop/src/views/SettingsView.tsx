@@ -20,15 +20,15 @@ import type {
   AdbStatus,
   DownloadChannel,
   DownloadSourceInfo,
-  DroidArkConfig,
+  KeepDroidConfig,
   Locale,
   ThemePreference,
-} from "../types/droidark";
+} from "../types/keepdroid";
 
 interface SettingsViewProps {
-  config: DroidArkConfig;
+  config: KeepDroidConfig;
   adbStatus: AdbStatus | null;
-  onConfigSaved: (next: DroidArkConfig) => void;
+  onConfigSaved: (next: KeepDroidConfig) => void;
   onAdbUpdated: () => Promise<void>;
   onClose: () => void;
   t: TranslationKeys;
@@ -116,10 +116,10 @@ export function SettingsView({
   }, [onClose]);
 
   const persistPatch = async (
-    patch: Partial<DroidArkConfig>,
+    patch: Partial<KeepDroidConfig>,
     refreshAdb = false,
   ): Promise<void> => {
-    const next: DroidArkConfig = { ...config, ...patch };
+    const next: KeepDroidConfig = { ...config, ...patch };
     onConfigSaved(next);
     setFeedback(null);
     try {

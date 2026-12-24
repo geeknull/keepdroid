@@ -1,6 +1,6 @@
 [package]
-name = "droidark-core"
-description = "Shared Rust engine for DroidArk Android ADB backup, verification, and companion file management"
+name = "keepdroid-core"
+description = "Shared Rust engine for KeepDroid Android ADB backup, verification, and companion file management"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

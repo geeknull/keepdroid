@@ -67,7 +67,7 @@ body,
   font-variant-numeric: tabular-nums;
 }
 
-@keyframes droidark-stripe-drift {
+@keyframes keepdroid-stripe-drift {
   0% {
     background-position: 0 0;
   }
@@ -89,7 +89,7 @@ body,
     transparent
   );
   background-size: 24px 24px;
-  animation: droidark-stripe-drift 2.2s linear infinite;
+  animation: keepdroid-stripe-drift 2.2s linear infinite;
 }
 
 ::-webkit-scrollbar {

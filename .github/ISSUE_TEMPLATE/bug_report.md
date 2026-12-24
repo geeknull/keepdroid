@@ -11,7 +11,7 @@ Describe what happened and what you expected.
 
 ## Environment
 
-- DroidArk version (CLI or Desktop):
+- KeepDroid version (CLI or Desktop):
 - Host OS and architecture:
 - Android version and vendor ROM:
 - Connection type (USB wired or Wireless ADB):
@@ -24,4 +24,4 @@ Describe what happened and what you expected.
 
 ## Audit report excerpt
 
-Paste the relevant section from `~/.droidark/history/<run-id>/report.md` after redacting any private paths or device serials.
+Paste the relevant section from `~/.keepdroid/history/<run-id>/report.md` after redacting any private paths or device serials.

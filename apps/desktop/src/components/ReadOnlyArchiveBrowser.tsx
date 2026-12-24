@@ -15,7 +15,7 @@ import { getAndroidDirectoryTip } from "../lib/androidDirGuide";
 import { api, errorMessage } from "../lib/api";
 import { formatBytes, formatUnixSecs } from "../lib/format";
 import { useResizableColumns } from "../lib/useResizableColumns";
-import type { DevicePackageHint, LocalDirEntry, Locale } from "../types/droidark";
+import type { DevicePackageHint, LocalDirEntry, Locale } from "../types/keepdroid";
 import { ColumnResizeHandle } from "./ColumnResizeHandle";
 import { DirectoryBadgeTip } from "./DirectoryBadgeTip";
 
@@ -97,7 +97,7 @@ export function ReadOnlyArchiveBrowser({
     moveResize,
     endResize,
     resetCol,
-  } = useResizableColumns("droidark.cols.readonly", { sizeWidth: 96, modifiedWidth: 162 });
+  } = useResizableColumns("keepdroid.cols.readonly", { sizeWidth: 96, modifiedWidth: 162 });
   const normRoot = useMemo(() => normalizePosix(rootLocalPath), [rootLocalPath]);
   const normInitial = useMemo(() => normalizePosix(initialLocalPath), [initialLocalPath]);
 

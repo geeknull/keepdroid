@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Folder, Search, X } from "lucide-react";
 
 import type { TranslationKeys } from "../i18n/translations";
-import type { SkipReason } from "../types/droidark";
+import type { SkipReason } from "../types/keepdroid";
 
 export type SkippedFilter = "all" | "restricted" | "expected";
 

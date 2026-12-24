@@ -4,18 +4,18 @@ use std::collections::BTreeMap;
 use std::process::Command;
 
 use chrono::Utc;
-use droidark_core::config::DROIDARK_HOME_ENV;
-use droidark_core::history::HistoryStore;
-use droidark_core::{DeviceSerial, Locale, RunId, RunKind, RunRecord, RunStatus};
+use keepdroid_core::config::KEEPDROID_HOME_ENV;
+use keepdroid_core::history::HistoryStore;
+use keepdroid_core::{DeviceSerial, Locale, RunId, RunKind, RunRecord, RunStatus};
 use tempfile::tempdir;
 
-fn droidark_bin() -> &'static str {
-    env!("CARGO_BIN_EXE_droidark")
+fn keepdroid_bin() -> &'static str {
+    env!("CARGO_BIN_EXE_keepdroid")
 }
 
 #[test]
 fn bilingual_help_switches_cleanly_between_english_and_chinese() {
-    let en = Command::new(droidark_bin())
+    let en = Command::new(keepdroid_bin())
         .args(["--lang", "en-US", "--help"])
         .output()
         .unwrap();
@@ -26,7 +26,7 @@ fn bilingual_help_switches_cleanly_between_english_and_chinese() {
     assert!(en_out.contains("verify"));
     assert!(en_out.contains("files"));
 
-    let zh = Command::new(droidark_bin())
+    let zh = Command::new(keepdroid_bin())
         .args(["--lang", "zh-CN", "--help"])
         .output()
         .unwrap();
@@ -42,8 +42,8 @@ fn config_and_history_subcommands_work_in_isolated_home() {
     let home = tmp.path();
 
     // Update config via CLI
-    let cfg_res = Command::new(droidark_bin())
-        .env(DROIDARK_HOME_ENV, home)
+    let cfg_res = Command::new(keepdroid_bin())
+        .env(KEEPDROID_HOME_ENV, home)
         .args([
             "adb",
             "config",
@@ -82,19 +82,19 @@ fn config_and_history_subcommands_work_in_isolated_home() {
     };
     history.save_run(&record, Locale::ZhCn).unwrap();
 
-    let list_res = Command::new(droidark_bin())
-        .env(DROIDARK_HOME_ENV, home)
+    let list_res = Command::new(keepdroid_bin())
+        .env(KEEPDROID_HOME_ENV, home)
         .args(["history", "list"])
         .output()
         .unwrap();
     assert!(list_res.status.success());
     assert!(String::from_utf8_lossy(&list_res.stdout).contains("20261221-010203-abcdef"));
 
-    let report_res = Command::new(droidark_bin())
-        .env(DROIDARK_HOME_ENV, home)
+    let report_res = Command::new(keepdroid_bin())
+        .env(KEEPDROID_HOME_ENV, home)
         .args(["history", "report", "20261221-010203-abcdef"])
         .output()
         .unwrap();
     assert!(report_res.status.success());
-    assert!(String::from_utf8_lossy(&report_res.stdout).contains("DroidArk 备份与校验审计报告"));
+    assert!(String::from_utf8_lossy(&report_res.stdout).contains("KeepDroid 备份与校验审计报告"));
 }

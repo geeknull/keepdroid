@@ -53,7 +53,7 @@ import type {
   ScanReport,
   ScanScope,
   VerifyLevel,
-} from "../types/droidark";
+} from "../types/keepdroid";
 
 interface WorkbenchViewProps {
   selectedDevice: DeviceInfo | null;
@@ -70,7 +70,7 @@ interface WorkbenchViewProps {
   t: TranslationKeys;
 }
 
-const SPLIT_PANE_STORAGE_KEY = "droidark.splitPanePercent";
+const SPLIT_PANE_STORAGE_KEY = "keepdroid.splitPanePercent";
 
 function readSavedSplitPercent(): number {
   try {
@@ -122,11 +122,11 @@ export function WorkbenchView({
   const [leftPanePercent, setLeftPanePercent] = useState<number>(readSavedSplitPercent);
   const [splitting, setSplitting] = useState(false);
 
-  const phoneCols = useResizableColumns("droidark.cols.phone", {
+  const phoneCols = useResizableColumns("keepdroid.cols.phone", {
     sizeWidth: 88,
     modifiedWidth: 150,
   });
-  const localCols = useResizableColumns("droidark.cols.local", {
+  const localCols = useResizableColumns("keepdroid.cols.local", {
     sizeWidth: 96,
     modifiedWidth: 158,
   });

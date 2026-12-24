@@ -20,9 +20,9 @@ pub async fn list_installed_apps(
     backend.list_third_party_apps(serial, cancel).await
 }
 
-/// Exports third-party app inventory into `<backup_dir>/_droidark_meta/installed-apps.json`
+/// Exports third-party app inventory into `<backup_dir>/_keepdroid_meta/installed-apps.json`
 /// and optionally pulls each package's APK files (including split APKs) into
-/// `<backup_dir>/_droidark_meta/apks/<package>/`.
+/// `<backup_dir>/_keepdroid_meta/apks/<package>/`.
 pub async fn export_apps(
     backend: &dyn DeviceBackend,
     serial: &DeviceSerial,

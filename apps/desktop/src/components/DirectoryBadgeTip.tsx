@@ -5,7 +5,7 @@ import {
   getQueueItemBadge,
   type DirectoryTagTone,
 } from "../lib/androidDirGuide";
-import type { DevicePackageHint, Locale } from "../types/droidark";
+import type { DevicePackageHint, Locale } from "../types/keepdroid";
 
 export function tagToneBadgeStyle(tone: DirectoryTagTone): {
   className: string;

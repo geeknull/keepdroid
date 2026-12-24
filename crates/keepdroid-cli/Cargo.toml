@@ -1,6 +1,6 @@
 [package]
-name = "droidark-cli"
-description = "Single-binary bilingual CLI for DroidArk Android ADB backup, verification, and file management"
+name = "keepdroid-cli"
+description = "Single-binary bilingual CLI for KeepDroid Android ADB backup, verification, and file management"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -9,12 +9,12 @@ authors.workspace = true
 rust-version.workspace = true
 
 [[bin]]
-name = "droidark"
+name = "keepdroid"
 path = "src/main.rs"
 
 [dependencies]
 clap.workspace = true
-droidark-core = { path = "../droidark-core" }
+keepdroid-core = { path = "../keepdroid-core" }
 indicatif.workspace = true
 serde_json.workspace = true
 tokio.workspace = true

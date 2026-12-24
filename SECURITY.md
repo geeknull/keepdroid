@@ -8,10 +8,10 @@
 
 ## Threat model and built-in safeguards
 
-DroidArk runs local host commands (`adb`) and reads files from connected Android devices. Key security boundaries in the codebase include:
+KeepDroid runs local host commands (`adb`) and reads files from connected Android devices. Key security boundaries in the codebase include:
 
 - **Read-only backup workflow**: Backup and verification commands never write to or delete files on the Android device. Write operations exist only in the isolated companion file manager.
-- **No silent host deletion**: Mirror mode quarantines extra host files into `_droidark_removed/<run-id>/` by default and never prunes local subtrees whose remote scan failed or returned `Permission denied`.
+- **No silent host deletion**: Mirror mode quarantines extra host files into `_keepdroid_removed/<run-id>/` by default and never prunes local subtrees whose remote scan failed or returned `Permission denied`.
 - **Archive extraction safety**: Automatic and manual `platform-tools` archive imports enforce Zip Slip path validation and verify `adb version` after extraction.
 - **Shell escaping**: All remote Android paths passed through `adb shell` use strict POSIX single-quote escaping and reject NUL bytes.
 

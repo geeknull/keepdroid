@@ -1,13 +1,13 @@
-//! Typed error definitions for `droidark-core`.
+//! Typed error definitions for `keepdroid-core`.
 
 use std::path::PathBuf;
 
 use thiserror::Error;
 
-/// Convenience result alias for all `droidark-core` operations.
+/// Convenience result alias for all `keepdroid-core` operations.
 pub type CoreResult<T> = Result<T, CoreError>;
 
-/// Domain error returned by `droidark-core` operations.
+/// Domain error returned by `keepdroid-core` operations.
 #[derive(Debug, Error)]
 pub enum CoreError {
     /// No working `adb` executable could be located.

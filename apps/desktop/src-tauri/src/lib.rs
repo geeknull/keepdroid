@@ -1,29 +1,29 @@
-//! Thin Tauri v2 command host delegating all operations to `droidark-core`.
+//! Thin Tauri v2 command host delegating all operations to `keepdroid-core`.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 
-use droidark_core::adb::backend::DeviceBackend;
-use droidark_core::adb::discovery::{discover_adb, inspect_adb_status};
-use droidark_core::adb::installer::{
+use keepdroid_core::adb::backend::DeviceBackend;
+use keepdroid_core::adb::discovery::{discover_adb, inspect_adb_status};
+use keepdroid_core::adb::installer::{
     import_adb_artifact, install_platform_tools, resolve_download_urls, DownloadSourceInfo,
     InstallOutcome,
 };
-use droidark_core::adb::AdbCliBackend;
-use droidark_core::apps::{export_apps, list_installed_apps};
-use droidark_core::backup::run_backup;
-use droidark_core::config::{ConfigStore, DownloadChannel, DroidArkConfig};
-use droidark_core::events::{CallbackEventSink, CoreEvent};
-use droidark_core::files::{
+use keepdroid_core::adb::AdbCliBackend;
+use keepdroid_core::apps::{export_apps, list_installed_apps};
+use keepdroid_core::backup::run_backup;
+use keepdroid_core::config::{ConfigStore, DownloadChannel, KeepDroidConfig};
+use keepdroid_core::events::{CallbackEventSink, CoreEvent};
+use keepdroid_core::files::{
     create_folder, delete_entry, download_path, download_path_with_progress, list_directory,
     preview_file, rename_entry, search_entries, upload_path,
 };
-use droidark_core::history::HistoryStore;
-use droidark_core::i18n::Locale;
-use droidark_core::scanner::{discover_user_storage_roots, resolve_online_device, scan_device};
-use droidark_core::verify::run_and_record_verification;
-use droidark_core::{
+use keepdroid_core::history::HistoryStore;
+use keepdroid_core::i18n::Locale;
+use keepdroid_core::scanner::{discover_user_storage_roots, resolve_online_device, scan_device};
+use keepdroid_core::verify::run_and_record_verification;
+use keepdroid_core::{
     AdbStatus, AppExportSummary, BackupRequest, CancelToken, DeviceInfo, DeviceSerial, FilePreview,
     InstalledApp, RemoteDirEntry, RemotePath, RunId, RunRecord, ScanReport, ScanScope,
     StorageRootKind, VerifyRequest,
@@ -31,8 +31,8 @@ use droidark_core::{
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 
-/// Event channel emitted from `droidark-core` to the Desktop frontend.
-pub const CORE_EVENT_NAME: &str = "droidark://event";
+/// Event channel emitted from `keepdroid-core` to the Desktop frontend.
+pub const CORE_EVENT_NAME: &str = "keepdroid://event";
 
 struct ActiveOperation {
     id: u64,
@@ -137,7 +137,7 @@ pub struct LocalDirEntry {
     pub size_bytes: u64,
     /// Modification timestamp as Unix epoch seconds.
     pub mtime_secs: i64,
-    /// `true` when this folder looks like a DroidArk backup archive (`storage/` or `_droidark_meta/`).
+    /// `true` when this folder looks like a KeepDroid backup archive (`storage/` or `_keepdroid_meta/`).
     pub is_archive: bool,
 }
 
@@ -228,13 +228,13 @@ fn open_backend() -> Result<AdbCliBackend, String> {
 }
 
 #[tauri::command]
-fn get_config() -> Result<DroidArkConfig, String> {
+fn get_config() -> Result<KeepDroidConfig, String> {
     let store = open_store()?;
     store.load().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-fn save_config(config: DroidArkConfig) -> Result<DroidArkConfig, String> {
+fn save_config(config: KeepDroidConfig) -> Result<KeepDroidConfig, String> {
     let store = open_store()?;
     store.save(&config).map_err(|e| e.to_string())?;
     Ok(config)
@@ -356,7 +356,7 @@ async fn scan_device_cmd(
     let result = async {
         let device = resolve_online_device(&backend, Some(&parsed_serial), &token).await?;
         let detailed = scan_device(&backend, &device, &scope, locale, &token, &sink).await?;
-        Ok::<ScanReport, droidark_core::CoreError>(detailed.report)
+        Ok::<ScanReport, keepdroid_core::CoreError>(detailed.report)
     }
     .await;
 
@@ -491,7 +491,7 @@ async fn list_device_packages(serial: String) -> Result<Vec<DevicePackageHint>, 
             "-s",
             parsed.as_str(),
             "shell",
-            "pm list packages -f 2>/dev/null; echo __DROIDARK_THIRD__; pm list packages -3 2>/dev/null",
+            "pm list packages -f 2>/dev/null; echo __KEEPDROID_THIRD__; pm list packages -3 2>/dev/null",
         ])
         .output()
         .await
@@ -504,7 +504,7 @@ async fn list_device_packages(serial: String) -> Result<Vec<DevicePackageHint>, 
 
     for raw in stdout.lines() {
         let line = raw.trim();
-        if line == "__DROIDARK_THIRD__" {
+        if line == "__KEEPDROID_THIRD__" {
             in_third = true;
             continue;
         }
@@ -839,8 +839,8 @@ async fn files_download_batch(
                                 .collect();
                             (f, b, expected)
                         }
-                        Err(droidark_core::CoreError::Cancelled) => {
-                            return Err(droidark_core::CoreError::Cancelled);
+                        Err(keepdroid_core::CoreError::Cancelled) => {
+                            return Err(keepdroid_core::CoreError::Cancelled);
                         }
                         Err(_) => (1, 0, Vec::new()),
                     }
@@ -871,7 +871,7 @@ async fn files_download_batch(
             scanning_done.store(true, Ordering::SeqCst);
             drop(tx);
             emit_global(String::new(), 0, 0);
-            Ok::<(), droidark_core::CoreError>(())
+            Ok::<(), keepdroid_core::CoreError>(())
         };
 
         let consumer = async {
@@ -886,7 +886,7 @@ async fn files_download_batch(
             });
 
             while let Some(job) = tokio::select! {
-                _ = token.cancelled() => return Err(droidark_core::CoreError::Cancelled),
+                _ = token.cancelled() => return Err(keepdroid_core::CoreError::Cancelled),
                 item = rx.recv() => item,
             } {
                 token.check()?;
@@ -1045,12 +1045,12 @@ async fn files_download_batch(
                 });
             }
 
-            Ok::<Vec<String>, droidark_core::CoreError>(warnings)
+            Ok::<Vec<String>, keepdroid_core::CoreError>(warnings)
         };
 
         let ((), warnings) = tokio::try_join!(producer, consumer)?;
 
-        Ok::<BatchTransferSummary, droidark_core::CoreError>(BatchTransferSummary {
+        Ok::<BatchTransferSummary, keepdroid_core::CoreError>(BatchTransferSummary {
             completed_files: completed_files.load(Ordering::Relaxed),
             total_files: planned_files.load(Ordering::Relaxed),
             bytes_transferred: completed_bytes.load(Ordering::Relaxed),
@@ -1093,7 +1093,7 @@ async fn files_upload_batch(
                 .collect::<Vec<_>>()
         })
         .await
-        .map_err(|e| droidark_core::CoreError::Io(std::io::Error::other(e.to_string())))?;
+        .map_err(|e| keepdroid_core::CoreError::Io(std::io::Error::other(e.to_string())))?;
 
         let total_files: u64 = scanned.iter().map(|(_, f, _)| *f).sum();
         let total_bytes: u64 = scanned.iter().map(|(_, _, b)| *b).sum();
@@ -1173,7 +1173,7 @@ async fn files_upload_batch(
             });
 
             if !local_path.exists() {
-                return Err(droidark_core::CoreError::InvalidArgument {
+                return Err(keepdroid_core::CoreError::InvalidArgument {
                     detail: format!("local source does not exist: {}", local_path.display()),
                 });
             }
@@ -1247,7 +1247,7 @@ async fn files_upload_batch(
             });
         }
 
-        Ok::<BatchTransferSummary, droidark_core::CoreError>(BatchTransferSummary {
+        Ok::<BatchTransferSummary, keepdroid_core::CoreError>(BatchTransferSummary {
             completed_files,
             total_files,
             bytes_transferred: completed_bytes,
@@ -1436,13 +1436,14 @@ async fn local_list_dir(
             let name = entry.file_name().to_string_lossy().to_string();
             if show_hidden {
                 // Archive inspection mode retains Android dotfiles (e.g. `.xlDownload`, `.nomedia`)
-                // while still hiding DroidArk metadata and Finder `.DS_Store` noise.
-                if droidark_core::planner::is_reserved_droidark_path(&name)
+                // while still hiding KeepDroid metadata and Finder `.DS_Store` noise.
+                if keepdroid_core::planner::is_reserved_keepdroid_path(&name)
                     || matches!(name.as_str(), ".DS_Store" | "Thumbs.db" | "desktop.ini")
                 {
                     continue;
                 }
-            } else if name.starts_with('.') || droidark_core::planner::is_host_metadata_noise(&name)
+            } else if name.starts_with('.')
+                || keepdroid_core::planner::is_host_metadata_noise(&name)
             {
                 continue;
             }
@@ -1450,7 +1451,7 @@ async fn local_list_dir(
             let is_dir = meta.is_dir();
             let full_path = entry.path();
             let is_archive = is_dir
-                && (full_path.join(droidark_core::META_DIR_NAME).is_dir()
+                && (full_path.join(keepdroid_core::META_DIR_NAME).is_dir()
                     || full_path.join("storage").join("emulated").is_dir());
             let mtime_secs = meta
                 .modified()
@@ -1660,5 +1661,5 @@ pub fn run() {
             open_external_url,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running DroidArk desktop application");
+        .expect("error while running KeepDroid desktop application");
 }

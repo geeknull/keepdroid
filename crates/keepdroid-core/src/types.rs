@@ -13,10 +13,10 @@ use crate::i18n::Locale;
 
 /// Reserved metadata directory placed inside a backup root for app lists, APKs,
 /// and lossless case-collision mappings.
-pub const META_DIR_NAME: &str = "_droidark_meta";
+pub const META_DIR_NAME: &str = "_keepdroid_meta";
 
 /// Reserved quarantine directory placed inside a backup root for mirror mode.
-pub const REMOVED_DIR_NAME: &str = "_droidark_removed";
+pub const REMOVED_DIR_NAME: &str = "_keepdroid_removed";
 
 /// File name inside [`META_DIR_NAME`] storing case-collision path mappings.
 pub const CASE_COLLISIONS_FILE: &str = "case-collisions.json";
@@ -641,7 +641,7 @@ pub struct ScanReport {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MirrorExtraPolicy {
-    /// Move extra host files into `<target>/_droidark_removed/<run-id>/` (safe default).
+    /// Move extra host files into `<target>/_keepdroid_removed/<run-id>/` (safe default).
     #[default]
     Quarantine,
     /// Permanently delete extra host files (requires explicit `--delete` or UI confirmation).
@@ -751,7 +751,7 @@ pub struct BackupRequest {
     pub verify_level: VerifyLevel,
     /// Whether to export third-party app inventory (`installed-apps.json`).
     pub export_app_inventory: bool,
-    /// Whether to pull third-party APKs into `_droidark_meta/apks/`.
+    /// Whether to pull third-party APKs into `_keepdroid_meta/apks/`.
     pub export_apks: bool,
     /// Active UI/CLI locale for generated Markdown report.
     pub locale: Locale,
@@ -954,7 +954,7 @@ pub struct VerificationReport {
     pub remote_files: u64,
     /// Total bytes across readable files on device.
     pub remote_bytes: u64,
-    /// Total relevant files found locally (excluding host noise and DroidArk reserved folders).
+    /// Total relevant files found locally (excluding host noise and KeepDroid reserved folders).
     pub local_files: u64,
     /// Total bytes across relevant local files.
     pub local_bytes: u64,
@@ -988,7 +988,7 @@ pub struct VerificationReport {
     pub verified_at: DateTime<Utc>,
 }
 
-/// Kind of persistent run record stored in `~/.droidark/history/<run-id>/`.
+/// Kind of persistent run record stored in `~/.keepdroid/history/<run-id>/`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RunKind {
@@ -1017,7 +1017,7 @@ pub enum RunStatus {
 /// Persistent run manifest shared between CLI and Desktop.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RunRecord {
-    /// Unique run identifier matching its directory name under `~/.droidark/history/`.
+    /// Unique run identifier matching its directory name under `~/.keepdroid/history/`.
     pub run_id: RunId,
     /// Backup or standalone verify.
     pub kind: RunKind,

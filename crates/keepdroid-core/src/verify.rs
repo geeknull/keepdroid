@@ -17,7 +17,7 @@ use crate::error::{CoreError, CoreResult};
 use crate::events::{CoreEvent, EventSink};
 use crate::history::HistoryStore;
 use crate::planner::{
-    index_local_backup_dir, is_host_metadata_noise_path, is_reserved_droidark_path, LocalTreeIndex,
+    index_local_backup_dir, is_host_metadata_noise_path, is_reserved_keepdroid_path, LocalTreeIndex,
 };
 use crate::scanner::{dedup_excluded, dedup_skipped, scan_device};
 use crate::types::{
@@ -28,7 +28,7 @@ use crate::types::{
     CASE_COLLISIONS_FILE, META_DIR_NAME,
 };
 
-/// Loads `<local_dir>/_droidark_meta/case-collisions.json` if present.
+/// Loads `<local_dir>/_keepdroid_meta/case-collisions.json` if present.
 pub fn load_case_collisions(local_dir: &Path) -> Vec<CaseCollisionRecord> {
     let path = local_dir.join(META_DIR_NAME).join(CASE_COLLISIONS_FILE);
     let Ok(raw) = std::fs::read_to_string(path) else {
@@ -83,7 +83,7 @@ pub fn infer_scope_from_local_dir(local_dir: &Path) -> CoreResult<ScanScope> {
         let entry = entry?;
         let name = entry.file_name().to_string_lossy().to_string();
         if !entry.file_type()?.is_dir()
-            || is_reserved_droidark_path(&name)
+            || is_reserved_keepdroid_path(&name)
             || crate::planner::is_host_metadata_noise(&name)
         {
             continue;

@@ -100,7 +100,7 @@ pub fn resolve_download_urls(channel: &DownloadChannel, locale: Locale) -> Vec<D
     }
 }
 
-/// Downloads and extracts Android `platform-tools` into `~/.droidark/tools/platform-tools/`.
+/// Downloads and extracts Android `platform-tools` into `~/.keepdroid/tools/platform-tools/`.
 pub async fn install_platform_tools(
     store: &ConfigStore,
     channel: &DownloadChannel,
@@ -120,7 +120,7 @@ pub async fn install_platform_tools(
     let mut builder = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(5))
         .read_timeout(Duration::from_secs(60))
-        .user_agent("DroidArk/0.1");
+        .user_agent("KeepDroid/0.1");
 
     if let Some(proxy_raw) = proxy_url.map(str::trim).filter(|s| !s.is_empty()) {
         let proxy = reqwest::Proxy::all(proxy_raw).map_err(|err| CoreError::DownloadFailed {

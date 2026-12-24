@@ -1,4 +1,4 @@
-//! Shared per-run history store under `~/.droidark/history/<run-id>/`.
+//! Shared per-run history store under `~/.keepdroid/history/<run-id>/`.
 //!
 //! Each run owns its own immutable directory (`manifest.json`, `report.md`, `events.jsonl`)
 //! so CLI and Desktop never contend on a shared mutable index file.
@@ -181,7 +181,7 @@ impl HistoryStore {
 /// Renders a bilingual Markdown audit report for a [`RunRecord`].
 pub fn render_markdown_report(record: &RunRecord, locale: Locale) -> String {
     let mut out = String::new();
-    let title = locale.pick("DroidArk Audit Report", "DroidArk 备份与校验审计报告");
+    let title = locale.pick("KeepDroid Audit Report", "KeepDroid 备份与校验审计报告");
     out.push_str(&format!("# {title}\n\n"));
 
     out.push_str(&format!(

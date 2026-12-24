@@ -1,13 +1,13 @@
-//! Localized `clap` command definition for the `droidark` CLI.
+//! Localized `clap` command definition for the `keepdroid` CLI.
 
 use clap::{Arg, ArgAction, Command};
-use droidark_core::Locale;
+use keepdroid_core::Locale;
 
 /// Builds the full bilingual `clap::Command` hierarchy for `locale`.
 pub fn build_command(locale: Locale) -> Command {
     let p = |en: &'static str, zh: &'static str| locale.pick(en, zh);
 
-    Command::new("droidark")
+    Command::new("keepdroid")
         .version(env!("CARGO_PKG_VERSION"))
         .about(p(
             "Fast, verifiable ADB Android full-storage backup & companion file manager",
@@ -15,25 +15,25 @@ pub fn build_command(locale: Locale) -> Command {
         ))
         .after_long_help(p(
             "Examples:\n  \
-             droidark devices\n  \
-             droidark scan --scope storage\n  \
-             droidark scan --scope root\n  \
-             droidark backup --mode snapshot --scope storage --dest ./backups\n  \
-             droidark backup --mode append --scope storage --dest ./backups/phone --diff checksum\n  \
-             droidark backup --mode mirror --scope storage --dest ./backups/phone\n  \
-             droidark verify --local ./backups/phone --checksum\n  \
-             droidark history list\n  \
-             droidark files ls /storage/emulated/0",
+             keepdroid devices\n  \
+             keepdroid scan --scope storage\n  \
+             keepdroid scan --scope root\n  \
+             keepdroid backup --mode snapshot --scope storage --dest ./backups\n  \
+             keepdroid backup --mode append --scope storage --dest ./backups/phone --diff checksum\n  \
+             keepdroid backup --mode mirror --scope storage --dest ./backups/phone\n  \
+             keepdroid verify --local ./backups/phone --checksum\n  \
+             keepdroid history list\n  \
+             keepdroid files ls /storage/emulated/0",
             "示例：\n  \
-             droidark devices\n  \
-             droidark scan --scope storage\n  \
-             droidark scan --scope root\n  \
-             droidark backup --mode snapshot --scope storage --dest ./backups\n  \
-             droidark backup --mode append --scope storage --dest ./backups/phone --diff checksum\n  \
-             droidark backup --mode mirror --scope storage --dest ./backups/phone\n  \
-             droidark verify --local ./backups/phone --checksum\n  \
-             droidark history list\n  \
-             droidark files ls /storage/emulated/0",
+             keepdroid devices\n  \
+             keepdroid scan --scope storage\n  \
+             keepdroid scan --scope root\n  \
+             keepdroid backup --mode snapshot --scope storage --dest ./backups\n  \
+             keepdroid backup --mode append --scope storage --dest ./backups/phone --diff checksum\n  \
+             keepdroid backup --mode mirror --scope storage --dest ./backups/phone\n  \
+             keepdroid verify --local ./backups/phone --checksum\n  \
+             keepdroid history list\n  \
+             keepdroid files ls /storage/emulated/0",
         ))
         .subcommand_required(true)
         .arg_required_else_help(true)
@@ -256,8 +256,8 @@ fn build_backup_cmd(locale: Locale) -> Command {
                 .long("delete")
                 .action(ArgAction::SetTrue)
                 .help(p(
-                    "Mirror mode only: permanently delete extra host files instead of quarantining in _droidark_removed/",
-                    "仅 mirror 模式：永久删除本机多余文件（默认安全移入 _droidark_removed/ 隔离区）",
+                    "Mirror mode only: permanently delete extra host files instead of quarantining in _keepdroid_removed/",
+                    "仅 mirror 模式：永久删除本机多余文件（默认安全移入 _keepdroid_removed/ 隔离区）",
                 )),
         )
         .arg(
@@ -265,8 +265,8 @@ fn build_backup_cmd(locale: Locale) -> Command {
                 .long("include-apps")
                 .action(ArgAction::SetTrue)
                 .help(p(
-                    "Export third-party package inventory into _droidark_meta/installed-apps.json",
-                    "导出第三方应用清单到 _droidark_meta/installed-apps.json",
+                    "Export third-party package inventory into _keepdroid_meta/installed-apps.json",
+                    "导出第三方应用清单到 _keepdroid_meta/installed-apps.json",
                 )),
         )
         .arg(
@@ -274,8 +274,8 @@ fn build_backup_cmd(locale: Locale) -> Command {
                 .long("export-apks")
                 .action(ArgAction::SetTrue)
                 .help(p(
-                    "Also pull third-party APKs into _droidark_meta/apks/",
-                    "同时拉取第三方应用 APK 到 _droidark_meta/apks/",
+                    "Also pull third-party APKs into _keepdroid_meta/apks/",
+                    "同时拉取第三方应用 APK 到 _keepdroid_meta/apks/",
                 )),
         )
         .arg(
@@ -362,8 +362,8 @@ fn build_history_cmd(locale: Locale) -> Command {
     let p = |en: &'static str, zh: &'static str| locale.pick(en, zh);
     Command::new("history")
         .about(p(
-            "Inspect shared backup and verification history stored in ~/.droidark/history",
-            "查看 CLI 与桌面端共享的备份与校验历史账本（~/.droidark/history）",
+            "Inspect shared backup and verification history stored in ~/.keepdroid/history",
+            "查看 CLI 与桌面端共享的备份与校验历史账本（~/.keepdroid/history）",
         ))
         .subcommand_required(true)
         .subcommand(Command::new("list").about(p("List recorded runs", "列出历史运行记录")))
@@ -429,8 +429,8 @@ fn build_apps_cmd(locale: Locale) -> Command {
                         .required(true)
                         .value_name("DIR")
                         .help(p(
-                            "Backup directory to store _droidark_meta/",
-                            "保存 _droidark_meta/ 的目标目录",
+                            "Backup directory to store _keepdroid_meta/",
+                            "保存 _keepdroid_meta/ 的目标目录",
                         )),
                 )
                 .arg(
@@ -557,8 +557,8 @@ fn build_adb_cmd(locale: Locale) -> Command {
         .subcommand(
             Command::new("install")
                 .about(p(
-                    "Download and install Android platform-tools into ~/.droidark/tools/",
-                    "自动下载并安装 Android platform-tools 到 ~/.droidark/tools/",
+                    "Download and install Android platform-tools into ~/.keepdroid/tools/",
+                    "自动下载并安装 Android platform-tools 到 ~/.keepdroid/tools/",
                 ))
                 .arg(
                     Arg::new("channel")
@@ -593,7 +593,7 @@ fn build_adb_cmd(locale: Locale) -> Command {
         )
         .subcommand(
             Command::new("config")
-                .about(p("View or update ~/.droidark/config.json", "查看或更新 ~/.droidark/config.json"))
+                .about(p("View or update ~/.keepdroid/config.json", "查看或更新 ~/.keepdroid/config.json"))
                 .arg(Arg::new("set-lang").long("set-lang").value_name("LOCALE"))
                 .arg(Arg::new("adb-path").long("adb-path").value_name("PATH"))
                 .arg(

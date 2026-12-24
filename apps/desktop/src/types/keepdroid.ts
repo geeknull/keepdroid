@@ -19,7 +19,7 @@ export type VerifyLevel =
   | { kind: "fast_strict" }
   | { kind: "checksum"; algorithm: ChecksumAlgorithm };
 
-export interface DroidArkConfig {
+export interface KeepDroidConfig {
   locale: Locale;
   adb_path: string | null;
   download_channel: DownloadChannel;

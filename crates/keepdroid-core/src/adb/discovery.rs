@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::config::{ConfigStore, DroidArkConfig};
+use crate::config::{ConfigStore, KeepDroidConfig};
 use crate::error::{CoreError, CoreResult};
 use crate::types::AdbStatus;
 
@@ -68,10 +68,10 @@ pub fn validate_adb_binary(path: &Path) -> CoreResult<String> {
 
 /// Discovers the highest-priority working `adb` executable using the four-tier lookup order:
 /// 1. User-configured path (`config.json`)
-/// 2. App-managed directory (`~/.droidark/tools/platform-tools/adb`)
+/// 2. App-managed directory (`~/.keepdroid/tools/platform-tools/adb`)
 /// 3. System `PATH`
 /// 4. Common platform SDK and package-manager locations
-pub fn inspect_adb_status(store: &ConfigStore, config: &DroidArkConfig) -> AdbStatus {
+pub fn inspect_adb_status(store: &ConfigStore, config: &KeepDroidConfig) -> AdbStatus {
     let mut diagnostic: Option<String> = None;
 
     if let Some(configured) = &config.adb_path {
@@ -139,7 +139,7 @@ pub fn inspect_adb_status(store: &ConfigStore, config: &DroidArkConfig) -> AdbSt
 }
 
 /// Resolves a working `adb` executable path or returns [`CoreError::AdbNotFound`].
-pub fn discover_adb(store: &ConfigStore, config: &DroidArkConfig) -> CoreResult<PathBuf> {
+pub fn discover_adb(store: &ConfigStore, config: &KeepDroidConfig) -> CoreResult<PathBuf> {
     let status = inspect_adb_status(store, config);
     status.path.ok_or(CoreError::AdbNotFound)
 }

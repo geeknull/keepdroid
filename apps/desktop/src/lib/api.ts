@@ -12,7 +12,7 @@ import type {
   DevicePackageHint,
   DownloadChannel,
   DownloadSourceInfo,
-  DroidArkConfig,
+  KeepDroidConfig,
   FilePreview,
   InstallOutcome,
   LocalDirSnapshot,
@@ -24,13 +24,13 @@ import type {
   ScanReport,
   ScanScope,
   VerifyRequest,
-} from "../types/droidark";
+} from "../types/keepdroid";
 
 export const api = {
-  getConfig: (): Promise<DroidArkConfig> => invoke<DroidArkConfig>("get_config"),
+  getConfig: (): Promise<KeepDroidConfig> => invoke<KeepDroidConfig>("get_config"),
 
-  saveConfig: (config: DroidArkConfig): Promise<DroidArkConfig> =>
-    invoke<DroidArkConfig>("save_config", { config }),
+  saveConfig: (config: KeepDroidConfig): Promise<KeepDroidConfig> =>
+    invoke<KeepDroidConfig>("save_config", { config }),
 
   getAdbStatus: (): Promise<AdbStatus> => invoke<AdbStatus>("get_adb_status"),
 
@@ -194,7 +194,7 @@ export const api = {
   },
 
   listenCoreEvents: (handler: (event: CoreEvent) => void): Promise<UnlistenFn> =>
-    listen<CoreEvent>("droidark://event", (ev) => {
+    listen<CoreEvent>("keepdroid://event", (ev) => {
       handler(ev.payload);
     }),
 

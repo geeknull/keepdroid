@@ -17,7 +17,7 @@ pub enum LogLevel {
     Error,
 }
 
-/// Streaming event emitted by `droidark-core` during scans, backups, verification, and downloads.
+/// Streaming event emitted by `keepdroid-core` during scans, backups, verification, and downloads.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum CoreEvent {
