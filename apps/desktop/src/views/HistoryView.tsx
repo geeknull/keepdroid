@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 
 import { ReadOnlyArchiveBrowser } from "../components/ReadOnlyArchiveBrowser";
+import { SkippedItemsList, type SkippedFilter } from "../components/SkippedItemsList";
 import type { TranslationKeys } from "../i18n/translations";
 import { api, errorMessage } from "../lib/api";
 import { formatBytes, formatDuration, formatIsoDate } from "../lib/format";
@@ -76,12 +77,17 @@ export function HistoryView({
   t,
 }: HistoryViewProps) {
   const [tab, setTab] = useState<DetailTab>("summary");
+  const [skippedFilter, setSkippedFilter] = useState<SkippedFilter>("all");
   const [markdown, setMarkdown] = useState("");
   const [verifying, setVerifying] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
 
   const activeRun =
     runs.find((r) => r.run_id === selectedRunId) ?? (runs.length > 0 ? runs[0] ?? null : null);
+
+  useEffect(() => {
+    setSkippedFilter("all");
+  }, [activeRun?.run_id]);
 
   useEffect(() => {
     if (!activeRun) {
@@ -151,15 +157,20 @@ export function HistoryView({
     }
   };
 
-  const skippedItems =
+  const rawSkippedItems =
     activeRun?.verification?.skipped_on_device ?? activeRun?.backup?.skipped ?? [];
+  const seenSkipPaths = new Set<string>();
+  const skippedItems = rawSkippedItems.filter((sk) => {
+    if (seenSkipPaths.has(sk.path)) return false;
+    seenSkipPaths.add(sk.path);
+    return true;
+  });
   const unexpectedSkippedItems = skippedItems.filter(
     (sk) => !isExpectedSystemSkip(sk.path, sk.reason),
   );
   const expectedSkippedItems = skippedItems.filter((sk) =>
     isExpectedSystemSkip(sk.path, sk.reason),
   );
-  const sortedSkippedItems = [...unexpectedSkippedItems, ...expectedSkippedItems];
   const excludedItems =
     activeRun?.verification?.excluded ?? activeRun?.backup?.excluded ?? [];
 
@@ -363,6 +374,9 @@ export function HistoryView({
                     key={item.id}
                     type="button"
                     onClick={() => {
+                      if (item.id === "skipped" && tab !== "skipped") {
+                        setSkippedFilter(unexpectedSkippedItems.length > 0 ? "restricted" : "all");
+                      }
                       setTab(item.id);
                     }}
                     className={`border-b-2 py-2.5 text-[13px] font-medium ${
@@ -501,6 +515,7 @@ export function HistoryView({
                             <button
                               type="button"
                               onClick={() => {
+                                setSkippedFilter("restricted");
                                 setTab("skipped");
                               }}
                               className="shrink-0 text-xs font-medium text-amber-700 hover:underline dark:text-amber-300"
@@ -634,6 +649,9 @@ export function HistoryView({
                               onClick:
                                 skippedItems.length > 0
                                   ? () => {
+                                      setSkippedFilter(
+                                        unexpectedSkippedItems.length > 0 ? "restricted" : "all",
+                                      );
                                       setTab("skipped");
                                     }
                                   : undefined,
@@ -891,43 +909,13 @@ export function HistoryView({
                 )}
 
                 {tab === "skipped" && (
-                  <div className="space-y-1 font-mono text-[13px]">
-                    {sortedSkippedItems.length === 0 ? (
-                      <span style={{ color: "var(--text-muted)" }}>0</span>
-                    ) : (
-                      sortedSkippedItems.map((sk) => {
-                        const expected = isExpectedSystemSkip(sk.path, sk.reason);
-                        return (
-                          <div
-                            key={sk.path}
-                            className="flex items-center justify-between gap-2 border-b py-2"
-                            style={{ borderColor: "var(--border-hairline)" }}
-                          >
-                            <span
-                              className={`break-all ${
-                                expected
-                                  ? "text-emerald-600 dark:text-emerald-400"
-                                  : "text-amber-600 dark:text-amber-400"
-                              }`}
-                            >
-                              {sk.path}
-                            </span>
-                            <span
-                              className={`shrink-0 rounded px-1.5 py-0.5 font-sans text-xs ${
-                                expected
-                                  ? "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
-                                  : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
-                              }`}
-                            >
-                              {expected
-                                ? t.actSkipTagExpected
-                                : `${t.actSkipTagUnexpected} · ${sk.reason.kind}`}
-                            </span>
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
+                  <SkippedItemsList
+                    restrictedItems={unexpectedSkippedItems}
+                    expectedItems={expectedSkippedItems}
+                    filter={skippedFilter}
+                    onFilterChange={setSkippedFilter}
+                    t={t}
+                  />
                 )}
 
                 {tab === "excluded" && (

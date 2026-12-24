@@ -24,6 +24,7 @@ import type { CoreEvent, DevicePackageHint, Locale } from "../types/droidark";
 import { ActionDialog } from "./ActionDialog";
 import { DirectoryBadgeTip } from "./DirectoryBadgeTip";
 import { ReadOnlyArchiveBrowser } from "./ReadOnlyArchiveBrowser";
+import { SkippedItemsList, type SkippedFilter } from "./SkippedItemsList";
 
 export type ActiveTaskKind = "backup" | "download" | "upload";
 export type ActiveTaskStatus = "running" | "succeeded" | "warnings" | "cancelled" | "failed";
@@ -55,7 +56,9 @@ export interface LiveTelemetry {
   resolvedDestination: string | null;
   queue: QueueItemState[];
   logs: Extract<CoreEvent, { kind: "stage_changed" | "log" }>[];
-  skipped: Extract<CoreEvent, { kind: "item_skipped" }>[];
+  restrictedSkipped: Extract<CoreEvent, { kind: "item_skipped" }>[];
+  expectedSkipped: Extract<CoreEvent, { kind: "item_skipped" }>[];
+  seenSkippedPaths: Record<string, "restricted" | "expected">;
   expectedSkippedCount: number;
   unexpectedSkippedCount: number;
   lastByteAdvanceAtMs: number;
@@ -75,7 +78,9 @@ export function createEmptyTelemetry(): LiveTelemetry {
     resolvedDestination: null,
     queue: [],
     logs: [],
-    skipped: [],
+    restrictedSkipped: [],
+    expectedSkipped: [],
+    seenSkippedPaths: {},
     expectedSkippedCount: 0,
     unexpectedSkippedCount: 0,
     lastByteAdvanceAtMs: Date.now(),
@@ -184,12 +189,29 @@ export function reduceTelemetry(prev: LiveTelemetry, ev: CoreEvent): LiveTelemet
       };
     }
     case "item_skipped": {
+      if (prev.seenSkippedPaths[ev.path]) {
+        return prev;
+      }
       const expected = isExpectedSystemSkip(ev.path, ev.reason);
+      const nextSeen: Record<string, "restricted" | "expected"> = {
+        ...prev.seenSkippedPaths,
+        [ev.path]: expected ? "expected" : "restricted",
+      };
+      if (expected) {
+        const nextExpected = [...prev.expectedSkipped, ev];
+        return {
+          ...prev,
+          expectedSkipped: nextExpected,
+          seenSkippedPaths: nextSeen,
+          expectedSkippedCount: nextExpected.length,
+        };
+      }
+      const nextRestricted = [...prev.restrictedSkipped, ev];
       return {
         ...prev,
-        skipped: [...prev.skipped.slice(-299), ev],
-        expectedSkippedCount: prev.expectedSkippedCount + (expected ? 1 : 0),
-        unexpectedSkippedCount: prev.unexpectedSkippedCount + (expected ? 0 : 1),
+        restrictedSkipped: nextRestricted,
+        seenSkippedPaths: nextSeen,
+        unexpectedSkippedCount: nextRestricted.length,
       };
     }
     case "log":
@@ -376,6 +398,7 @@ export function TransferActivityBar({
   const [drawerHeight, setDrawerHeight] = useState<number>(readSavedDrawerHeight);
   const [resizing, setResizing] = useState(false);
   const [detailTab, setDetailTab] = useState<"queue" | "logs" | "skipped">("queue");
+  const [skippedFilter, setSkippedFilter] = useState<SkippedFilter>("all");
   const [browseTarget, setBrowseTarget] = useState<BrowseTarget | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [cancelling, setCancelling] = useState(false);
@@ -392,6 +415,7 @@ export function TransferActivityBar({
     setExpanded(true);
     setMaximized(false);
     setDetailTab("queue");
+    setSkippedFilter("all");
     setBrowseTarget(null);
   }, [session.startedAtMs]);
 
@@ -484,7 +508,8 @@ export function TransferActivityBar({
     resolvedDestination,
     queue,
     logs,
-    skipped,
+    restrictedSkipped,
+    expectedSkipped,
     expectedSkippedCount,
     unexpectedSkippedCount,
   } = telemetry;
@@ -545,11 +570,12 @@ export function TransferActivityBar({
     [canBrowseItem, effectiveArchiveRoot, session.kind],
   );
   const skippedTotalCount = expectedSkippedCount + unexpectedSkippedCount;
-  const sortedSkipped = useMemo(() => {
-    const unexpected = skipped.filter((s) => !isExpectedSystemSkip(s.path, s.reason));
-    const expected = skipped.filter((s) => isExpectedSystemSkip(s.path, s.reason));
-    return [...unexpected, ...expected];
-  }, [skipped]);
+  const openSkippedView = useCallback((filter: SkippedFilter) => {
+    setSkippedFilter(filter);
+    setDetailTab("skipped");
+    setBrowseTarget(null);
+    setExpanded(true);
+  }, []);
 
   const activeQueueId = useMemo(
     () =>
@@ -868,8 +894,7 @@ export function TransferActivityBar({
               <button
                 type="button"
                 onClick={() => {
-                  setDetailTab("skipped");
-                  setExpanded(true);
+                  openSkippedView("restricted");
                 }}
                 className="rounded bg-amber-500/15 px-1.5 py-0.5 font-medium text-amber-600 hover:bg-amber-500/25 dark:text-amber-400"
               >
@@ -881,8 +906,7 @@ export function TransferActivityBar({
               <button
                 type="button"
                 onClick={() => {
-                  setDetailTab("skipped");
-                  setExpanded(true);
+                  openSkippedView("expected");
                 }}
                 className="rounded bg-emerald-500/12 px-1.5 py-0.5 font-medium text-emerald-600 hover:bg-emerald-500/20 dark:text-emerald-400"
                 title={t.actSkipTagExpected}
@@ -1171,6 +1195,9 @@ export function TransferActivityBar({
               <button
                 type="button"
                 onClick={() => {
+                  if (detailTab !== "skipped") {
+                    setSkippedFilter(unexpectedSkippedCount > 0 ? "restricted" : "all");
+                  }
                   setDetailTab("skipped");
                   setBrowseTarget(null);
                 }}
@@ -1386,24 +1413,37 @@ export function TransferActivityBar({
                               </span>
                             </div>
                           )}
-                          <span
-                            className={`w-24 text-right ${
-                              effectiveStatus === "completed" ||
-                              effectiveStatus === "skipped_unchanged"
-                                ? "text-emerald-600 dark:text-emerald-400"
-                                : effectiveStatus === "completed_with_skips" ||
-                                    effectiveStatus === "cancelled"
-                                  ? "text-amber-600 dark:text-amber-400"
-                                  : effectiveStatus === "interrupted"
-                                    ? "text-red-500"
-                                    : effectiveStatus === "transferring" ||
-                                        effectiveStatus === "scanning"
-                                      ? "font-medium text-[var(--accent-text)]"
-                                      : "text-[var(--text-muted)]"
-                            }`}
-                          >
-                            {statusBadge}
-                          </span>
+                          {effectiveStatus === "completed_with_skips" && item.error_skips > 0 ? (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openSkippedView("restricted");
+                              }}
+                              className="w-24 text-right text-amber-600 hover:underline dark:text-amber-400"
+                            >
+                              {statusBadge}
+                            </button>
+                          ) : (
+                            <span
+                              className={`w-24 text-right ${
+                                effectiveStatus === "completed" ||
+                                effectiveStatus === "skipped_unchanged"
+                                  ? "text-emerald-600 dark:text-emerald-400"
+                                  : effectiveStatus === "completed_with_skips" ||
+                                      effectiveStatus === "cancelled"
+                                    ? "text-amber-600 dark:text-amber-400"
+                                    : effectiveStatus === "interrupted"
+                                      ? "text-red-500"
+                                      : effectiveStatus === "transferring" ||
+                                          effectiveStatus === "scanning"
+                                        ? "font-medium text-[var(--accent-text)]"
+                                        : "text-[var(--text-muted)]"
+                              }`}
+                            >
+                              {statusBadge}
+                            </span>
+                          )}
                           <ChevronRight
                             className={`h-3.5 w-3.5 shrink-0 transition-opacity ${
                               browsable ? "opacity-30 group-hover:opacity-100" : "opacity-0"
@@ -1449,40 +1489,15 @@ export function TransferActivityBar({
                 </ul>
               ))}
 
-            {detailTab === "skipped" &&
-              (sortedSkipped.length === 0 ? (
-                <div className="py-1 font-mono" style={{ color: "var(--text-muted)" }}>
-                  {t.actNoSkippedYet}
-                </div>
-              ) : (
-                <ul className="space-y-1.5 font-mono text-xs">
-                  {sortedSkipped.slice(0, 500).map((s, idx) => {
-                    const expected = isExpectedSystemSkip(s.path, s.reason);
-                    return (
-                      <li key={`${s.path}-${idx}`} className="flex items-center justify-between gap-3">
-                        <span
-                          className={`truncate ${
-                            expected
-                              ? "text-emerald-600 dark:text-emerald-400"
-                              : "text-amber-600 dark:text-amber-400"
-                          }`}
-                        >
-                          {s.path}
-                        </span>
-                        <span
-                          className={`shrink-0 rounded px-1.5 py-0.5 font-sans text-xs ${
-                            expected
-                              ? "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
-                              : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
-                          }`}
-                        >
-                          {expected ? t.actSkipTagExpected : `${t.actSkipTagUnexpected} · ${s.reason.kind}`}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              ))}
+            {detailTab === "skipped" && (
+              <SkippedItemsList
+                restrictedItems={restrictedSkipped}
+                expectedItems={expectedSkipped}
+                filter={skippedFilter}
+                onFilterChange={setSkippedFilter}
+                t={t}
+              />
+            )}
           </div>
         </div>
       )}
