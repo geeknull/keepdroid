@@ -351,9 +351,7 @@ export function ReadOnlyArchiveBrowser({
                         setCurrentPath(normalizePosix(entry.path));
                       }
                     }}
-                    className={`group border-b hover:bg-[var(--bg-hover)] ${
-                      entry.is_dir ? "cursor-pointer" : "cursor-default"
-                    }`}
+                    className="group cursor-default border-b hover:bg-[var(--bg-hover)]"
                     style={{ borderColor: "var(--border-hairline)" }}
                   >
                     <td

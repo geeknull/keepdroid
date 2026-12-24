@@ -29,6 +29,7 @@ import {
 import { ActionDialog, type ActionDialogConfig } from "../components/ActionDialog";
 import { ColumnResizeHandle } from "../components/ColumnResizeHandle";
 import { DirectoryBadgeTip } from "../components/DirectoryBadgeTip";
+import { NativeCheckbox, NativeRadio, NativeSelect } from "../components/NativeControls";
 import type { ActivitySession, LiveTelemetry } from "../components/TransferActivityBar";
 import type { TranslationKeys } from "../i18n/translations";
 import { getAndroidDirectoryTip, isVirtualKernelPath } from "../lib/androidDirGuide";
@@ -1234,20 +1235,22 @@ export function WorkbenchView({
                 >
                   <tr>
                     <th className="w-8 py-2 pl-3.5">
-                      <input
-                        type="checkbox"
+                      <NativeCheckbox
                         checked={
                           selectablePhoneEntries.length > 0 &&
                           phoneChecked.length === selectablePhoneEntries.length
                         }
-                        onChange={(e) => {
+                        indeterminate={
+                          phoneChecked.length > 0 &&
+                          phoneChecked.length < selectablePhoneEntries.length
+                        }
+                        onChange={(nextChecked) => {
                           setPhoneChecked(
-                            e.target.checked
+                            nextChecked
                               ? selectablePhoneEntries.map((item) => item.path)
                               : [],
                           );
                         }}
-                        className="h-4 w-4 accent-[var(--accent)]"
                       />
                     </th>
                     <th className="px-2 py-2 font-medium">{t.colName}</th>
@@ -1347,8 +1350,7 @@ export function WorkbenchView({
                             e.stopPropagation();
                           }}
                         >
-                          <input
-                            type="checkbox"
+                          <NativeCheckbox
                             disabled={!selectable}
                             checked={checked}
                             onChange={() => {
@@ -1365,7 +1367,6 @@ export function WorkbenchView({
                                     ? t.phoneBadgeKernel
                                     : undefined
                             }
-                            className="h-4 w-4 accent-[var(--accent)] disabled:opacity-25"
                           />
                         </td>
                         <td
@@ -1818,18 +1819,20 @@ export function WorkbenchView({
                 >
                   <tr>
                     <th className="w-8 py-2 pl-3.5">
-                      <input
-                        type="checkbox"
+                      <NativeCheckbox
                         checked={
                           localEntries.length > 0 &&
                           localChecked.length === localEntries.length
                         }
-                        onChange={(e) => {
+                        indeterminate={
+                          localChecked.length > 0 &&
+                          localChecked.length < localEntries.length
+                        }
+                        onChange={(nextChecked) => {
                           setLocalChecked(
-                            e.target.checked ? localEntries.map((item) => item.path) : [],
+                            nextChecked ? localEntries.map((item) => item.path) : [],
                           );
                         }}
-                        className="h-4 w-4 accent-[var(--accent)]"
                       />
                     </th>
                     <th className="px-2 py-2 font-medium">{t.colName}</th>
@@ -1897,13 +1900,11 @@ export function WorkbenchView({
                             e.stopPropagation();
                           }}
                         >
-                          <input
-                            type="checkbox"
+                          <NativeCheckbox
                             checked={checked}
                             onChange={() => {
                               toggleLocalCheck(entry.path);
                             }}
-                            className="h-4 w-4 accent-[var(--accent)]"
                           />
                         </td>
                         <td className="max-w-0 truncate px-2 py-2">
@@ -2091,21 +2092,19 @@ export function WorkbenchView({
               <div className="mb-1 text-xs font-medium" style={{ color: "var(--text-muted)" }}>
                 {t.optDiffLabel}
               </div>
-              <select
+              <NativeSelect<DiffChoice>
                 value={diffChoice}
-                onChange={(e) => {
-                  setDiffChoice(e.target.value as DiffChoice);
+                onChange={(next) => {
+                  setDiffChoice(next);
                 }}
-                className="w-full rounded-md border px-2.5 py-1.5 text-[13px] outline-none"
-                style={{
-                  backgroundColor: "var(--bg-window)",
-                  borderColor: "var(--border-hairline)",
-                }}
-              >
-                <option value="fast">{t.optDiffFast}</option>
-                <option value="size_only">{t.optDiffSizeOnly}</option>
-                <option value="checksum">{t.optDiffChecksum}</option>
-              </select>
+                direction="up"
+                ariaLabel={t.optDiffLabel}
+                options={[
+                  { value: "fast", label: t.optDiffFast },
+                  { value: "size_only", label: t.optDiffSizeOnly },
+                  { value: "checksum", label: t.optDiffChecksum },
+                ]}
+              />
             </div>
 
             {modeChoice === "mirror" && (
@@ -2116,43 +2115,51 @@ export function WorkbenchView({
                 <div className="text-xs font-medium" style={{ color: "var(--text-muted)" }}>
                   {t.optMirrorPolicyLabel}
                 </div>
-                <label className="flex items-center gap-2">
-                  <input
-                    type="radio"
-                    name="mirrorPol"
+                <div
+                  className="flex items-center gap-2"
+                  onClick={() => {
+                    setMirrorPolicy("quarantine");
+                    setDeleteConfirmed(false);
+                  }}
+                >
+                  <NativeRadio
                     checked={mirrorPolicy === "quarantine"}
                     onChange={() => {
                       setMirrorPolicy("quarantine");
                       setDeleteConfirmed(false);
                     }}
-                    className="accent-[var(--accent)]"
                   />
                   <span>{t.optMirrorQuarantine}</span>
-                </label>
-                <label className="flex items-center gap-2">
-                  <input
-                    type="radio"
-                    name="mirrorPol"
+                </div>
+                <div
+                  className="flex items-center gap-2"
+                  onClick={() => {
+                    setMirrorPolicy("permanent_delete");
+                  }}
+                >
+                  <NativeRadio
                     checked={mirrorPolicy === "permanent_delete"}
+                    danger
                     onChange={() => {
                       setMirrorPolicy("permanent_delete");
                     }}
-                    className="accent-red-500"
                   />
                   <span className="text-red-500">{t.optMirrorDelete}</span>
-                </label>
+                </div>
                 {mirrorPolicy === "permanent_delete" && (
-                  <label className="flex items-center gap-2 pl-5 text-xs text-red-500">
-                    <input
-                      type="checkbox"
+                  <div
+                    className="flex items-center gap-2 pl-5 text-xs text-red-500"
+                    onClick={() => {
+                      setDeleteConfirmed((v) => !v);
+                    }}
+                  >
+                    <NativeCheckbox
                       checked={deleteConfirmed}
-                      onChange={(e) => {
-                        setDeleteConfirmed(e.target.checked);
-                      }}
-                      className="accent-red-500"
+                      danger
+                      onChange={setDeleteConfirmed}
                     />
                     <span>{t.optMirrorDeleteConfirm}</span>
-                  </label>
+                  </div>
                 )}
               </div>
             )}
@@ -2161,53 +2168,52 @@ export function WorkbenchView({
               className="space-y-2 border-t pt-3"
               style={{ borderColor: "var(--border-hairline)" }}
             >
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={verifyAfter}
-                  onChange={(e) => {
-                    setVerifyAfter(e.target.checked);
-                  }}
-                  className="h-4 w-4 accent-[var(--accent)]"
-                />
+              <div
+                className="flex items-center gap-2"
+                onClick={() => {
+                  setVerifyAfter((v) => !v);
+                }}
+              >
+                <NativeCheckbox checked={verifyAfter} onChange={setVerifyAfter} />
                 <span>{t.optVerifyAfter}</span>
-              </label>
+              </div>
               {verifyAfter && (
-                <label className="flex items-center gap-2 pl-6">
-                  <input
-                    type="checkbox"
-                    checked={verifyChecksum}
-                    onChange={(e) => {
-                      setVerifyChecksum(e.target.checked);
-                    }}
-                    className="h-4 w-4 accent-[var(--accent)]"
-                  />
+                <div
+                  className="flex items-center gap-2 pl-6"
+                  onClick={() => {
+                    setVerifyChecksum((v) => !v);
+                  }}
+                >
+                  <NativeCheckbox checked={verifyChecksum} onChange={setVerifyChecksum} />
                   <span>{t.optVerifyChecksum}</span>
-                </label>
+                </div>
               )}
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={exportApps}
-                  onChange={(e) => {
-                    setExportApps(e.target.checked);
-                  }}
-                  className="h-4 w-4 accent-[var(--accent)]"
-                />
+              <div
+                className="flex items-center gap-2"
+                onClick={() => {
+                  setExportApps((v) => !v);
+                }}
+              >
+                <NativeCheckbox checked={exportApps} onChange={setExportApps} />
                 <span>{t.optExportApps}</span>
-              </label>
-              <label className="flex items-center gap-2 pl-6">
-                <input
-                  type="checkbox"
+              </div>
+              <div
+                className="flex items-center gap-2 pl-6"
+                onClick={() => {
+                  const next = !exportApks;
+                  setExportApks(next);
+                  if (next) setExportApps(true);
+                }}
+              >
+                <NativeCheckbox
                   checked={exportApks}
-                  onChange={(e) => {
-                    setExportApks(e.target.checked);
-                    if (e.target.checked) setExportApps(true);
+                  onChange={(next) => {
+                    setExportApks(next);
+                    if (next) setExportApps(true);
                   }}
-                  className="h-4 w-4 accent-[var(--accent)]"
                 />
                 <span>{t.optExportApks}</span>
-              </label>
+              </div>
             </div>
           </div>
         </div>

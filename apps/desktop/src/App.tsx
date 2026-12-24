@@ -41,7 +41,7 @@ import { SettingsView } from "./views/SettingsView";
 import { WorkbenchView } from "./views/WorkbenchView";
 
 type NavTab = "workspace" | "history" | "settings";
-type ToolbarMenu = "locale" | "skin" | "theme";
+type ToolbarMenu = "device" | "locale" | "skin" | "theme";
 
 const DEFAULT_CONFIG: KeepDroidConfig = {
   locale: "zh-CN",
@@ -84,7 +84,7 @@ export default function App() {
   const [wirelessOpen, setWirelessOpen] = useState(false);
   const [refreshingDevices, setRefreshingDevices] = useState(false);
   const [openMenu, setOpenMenu] = useState<ToolbarMenu | null>(null);
-  const toolbarMenuRef = useRef<HTMLDivElement | null>(null);
+  const headerRef = useRef<HTMLElement | null>(null);
 
   const t = getTranslations(config.locale);
 
@@ -172,7 +172,7 @@ export default function App() {
   useEffect(() => {
     if (!openMenu) return;
     const onMouseDown = (e: MouseEvent): void => {
-      if (toolbarMenuRef.current && !toolbarMenuRef.current.contains(e.target as Node)) {
+      if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
         setOpenMenu(null);
       }
     };
@@ -188,6 +188,25 @@ export default function App() {
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [openMenu]);
+
+  useEffect(() => {
+    const onContextMenu = (e: MouseEvent): void => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target?.closest("input, textarea, pre, code, [contenteditable='true'], .select-text, .select-all")
+      ) {
+        return;
+      }
+      if ((window.getSelection()?.toString() ?? "").length > 0) {
+        return;
+      }
+      e.preventDefault();
+    };
+    document.addEventListener("contextmenu", onContextMenu);
+    return () => {
+      document.removeEventListener("contextmenu", onContextMenu);
+    };
+  }, []);
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -262,6 +281,7 @@ export default function App() {
     <div className="flex h-screen w-screen flex-col overflow-hidden">
       {/* Slim Native macOS Top Toolbar */}
       <header
+        ref={headerRef}
         className="flex h-12 shrink-0 items-center justify-between border-b px-4"
         style={{
           backgroundColor: "var(--bg-window)",
@@ -291,28 +311,110 @@ export default function App() {
           <div className="h-4 w-px" style={{ backgroundColor: "var(--border-hairline)" }} />
 
           <div className="flex items-center gap-2">
-            <Smartphone className="h-4 w-4" style={{ color: "var(--text-muted)" }} />
-            <select
-              value={selectedSerial}
-              onChange={(e) => {
-                setSelectedSerial(e.target.value);
-              }}
-              className="rounded-md border px-2.5 py-1 text-[13px] outline-none"
-              style={{
-                backgroundColor: "var(--bg-surface)",
-                borderColor: "var(--border-strong)",
-              }}
-            >
-              {devices.length === 0 ? (
-                <option value="">{t.topNoDevice}</option>
-              ) : (
-                devices.map((d) => (
-                  <option key={d.serial} value={d.serial}>
-                    {d.model ? `${d.model} (${d.serial})` : d.serial}
-                  </option>
-                ))
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setOpenMenu((prev) => (prev === "device" ? null : "device"));
+                }}
+                aria-haspopup="menu"
+                aria-expanded={openMenu === "device"}
+                aria-label={selectedDevice?.model ?? t.topNoDevice}
+                className="flex items-center gap-2 rounded-md border px-2.5 py-1 text-[13px] outline-none transition-colors hover:bg-[var(--bg-hover)]"
+                style={{
+                  backgroundColor: "var(--bg-surface)",
+                  borderColor: openMenu === "device" ? "var(--accent)" : "var(--border-strong)",
+                  color: selectedDevice ? "var(--text-primary)" : "var(--text-muted)",
+                }}
+              >
+                <Smartphone className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--text-muted)" }} />
+                {selectedDevice && (
+                  <span
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                      selectedDevice.state === "online" ? "bg-emerald-500" : "bg-amber-500"
+                    }`}
+                  />
+                )}
+                <span className="max-w-[230px] truncate font-medium">
+                  {selectedDevice
+                    ? selectedDevice.model
+                      ? `${selectedDevice.model} (${selectedDevice.serial})`
+                      : selectedDevice.serial
+                    : t.topNoDevice}
+                </span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 shrink-0 opacity-60 transition-transform ${
+                    openMenu === "device" ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+
+              {openMenu === "device" && (
+                <div
+                  role="menu"
+                  aria-label={t.topNoDevice}
+                  className="absolute left-0 top-full z-50 mt-1.5 min-w-[260px] rounded-lg border py-1 shadow-lg"
+                  style={{
+                    backgroundColor: "var(--bg-surface)",
+                    borderColor: "var(--border-strong)",
+                  }}
+                >
+                  {devices.length === 0 ? (
+                    <div
+                      className="px-3 py-2 text-xs"
+                      style={{ color: "var(--text-muted)" }}
+                    >
+                      {t.topNoDevice}
+                    </div>
+                  ) : (
+                    devices.map((d) => {
+                      const active = d.serial === selectedSerial;
+                      const connLabel =
+                        d.connection === "wireless_tcp"
+                          ? t.connWireless
+                          : d.connection === "emulator"
+                            ? t.connEmulator
+                            : t.connUsb;
+                      return (
+                        <button
+                          key={d.serial}
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={active}
+                          onClick={() => {
+                            setSelectedSerial(d.serial);
+                            setOpenMenu(null);
+                          }}
+                          className="flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left text-[13px] hover:bg-[var(--bg-hover)]"
+                          style={{ color: active ? "var(--accent-text)" : "var(--text-primary)" }}
+                        >
+                          <span className="flex min-w-0 items-center gap-2">
+                            <span
+                              className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                                d.state === "online" ? "bg-emerald-500" : "bg-amber-500"
+                              }`}
+                            />
+                            <span className="min-w-0">
+                              <span className={`block truncate ${active ? "font-medium" : ""}`}>
+                                {d.model ? `${d.model} (${d.serial})` : d.serial}
+                              </span>
+                              <span
+                                className="block truncate text-[11px]"
+                                style={{ color: "var(--text-muted)" }}
+                              >
+                                {connLabel}
+                                {d.android_version ? ` · Android ${d.android_version}` : ""}
+                              </span>
+                            </span>
+                          </span>
+                          {active && <Check className="h-3.5 w-3.5 shrink-0" />}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
               )}
-            </select>
+            </div>
 
             {selectedDevice && (
               <span className="text-xs" style={{ color: "var(--text-muted)" }}>
@@ -338,7 +440,7 @@ export default function App() {
           </div>
         </div>
 
-        <div ref={toolbarMenuRef} className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => {

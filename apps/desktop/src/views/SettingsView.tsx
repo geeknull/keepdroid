@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 
+import { NativeSelect } from "../components/NativeControls";
 import type { TranslationKeys } from "../i18n/translations";
 import { api, errorMessage } from "../lib/api";
 import type {
@@ -492,22 +493,18 @@ export function SettingsView({
                     <label className="shrink-0" style={{ color: "var(--text-secondary)" }}>
                       {t.settingsChannel}
                     </label>
-                    <select
+                    <NativeSelect<ChannelKind>
                       value={config.download_channel.kind}
-                      onChange={(e) => {
-                        handleChannelChange(e.target.value as ChannelKind);
-                      }}
-                      className="w-80 rounded border px-2.5 py-1.5 text-[13px] outline-none"
-                      style={{
-                        backgroundColor: "var(--bg-surface)",
-                        borderColor: "var(--border-hairline)",
-                      }}
-                    >
-                      <option value="auto">{t.channelAuto}</option>
-                      <option value="china_fast">{t.channelChina}</option>
-                      <option value="global_official">{t.channelGlobal}</option>
-                      <option value="custom_url">{t.channelCustom}</option>
-                    </select>
+                      onChange={handleChannelChange}
+                      className="w-80"
+                      ariaLabel={t.settingsChannel}
+                      options={[
+                        { value: "auto", label: t.channelAuto },
+                        { value: "china_fast", label: t.channelChina },
+                        { value: "global_official", label: t.channelGlobal },
+                        { value: "custom_url", label: t.channelCustom },
+                      ]}
+                    />
                   </div>
 
                   {config.download_channel.kind === "custom_url" && (

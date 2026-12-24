@@ -662,7 +662,7 @@ export function HistoryView({
                             key={row.label}
                             onClick={row.onClick}
                             className={`flex items-center justify-between py-2.5 ${
-                              row.onClick ? "cursor-pointer hover:bg-[var(--bg-hover)]" : ""
+                              row.onClick ? "hover:bg-[var(--bg-hover)]" : ""
                             }`}
                             style={{ borderColor: "var(--border-hairline)" }}
                           >

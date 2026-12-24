@@ -176,7 +176,29 @@ body,
   font-size: 14px;
   line-height: 1.45;
   overflow: hidden;
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
   -webkit-font-smoothing: antialiased;
+}
+
+input,
+textarea,
+pre,
+code,
+.select-text,
+.select-all {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+button,
+[role="button"],
+[role="checkbox"],
+[role="radio"],
+[role="option"],
+[role="menuitemradio"] {
+  cursor: default;
 }
 
 .tabular-nums {
