@@ -11,20 +11,20 @@
   }
 }
 
-/* Default skin: Android Emerald (Light) */
+/* Default skin: Android Emerald (Light) — neutral macOS surfaces + emerald accent */
 :root,
 :root[data-skin="android"] {
   color-scheme: light;
-  --bg-window: #f5f7f6;
-  --bg-sidebar: #ebefed;
+  --bg-window: #f6f6f7;
+  --bg-sidebar: #ececee;
   --bg-surface: #ffffff;
-  --bg-subtle: #eff3f1;
-  --bg-hover: rgba(16, 36, 26, 0.045);
-  --border-hairline: #dfe5e2;
-  --border-strong: #c9d2ce;
-  --text-primary: #161d19;
-  --text-secondary: #48544e;
-  --text-muted: #76837c;
+  --bg-subtle: #f1f1f4;
+  --bg-hover: rgba(0, 0, 0, 0.04);
+  --border-hairline: #e1e1e5;
+  --border-strong: #cdced4;
+  --text-primary: #1d1d1f;
+  --text-secondary: #515155;
+  --text-muted: #86868b;
   --accent: #109e6c;
   --accent-hover: #0d875c;
   --accent-fg: #ffffff;
@@ -34,20 +34,20 @@
   --stripe-tint: rgba(255, 255, 255, 0.2);
 }
 
-/* Default skin: Android Emerald (Dark) */
+/* Default skin: Android Emerald (Dark) — neutral macOS surfaces + emerald accent */
 .dark,
 .dark[data-skin="android"] {
   color-scheme: dark;
-  --bg-window: #1f2321;
-  --bg-sidebar: #191d1b;
-  --bg-surface: #141716;
-  --bg-subtle: #272c2a;
+  --bg-window: #242426;
+  --bg-sidebar: #1e1e20;
+  --bg-surface: #171719;
+  --bg-subtle: #2b2b2e;
   --bg-hover: rgba(255, 255, 255, 0.05);
-  --border-hairline: #2d3330;
-  --border-strong: #3f4844;
-  --text-primary: #eef4f1;
-  --text-secondary: #aeb8b3;
-  --text-muted: #7d8983;
+  --border-hairline: #323236;
+  --border-strong: #45454a;
+  --text-primary: #f2f2f7;
+  --text-secondary: #b4b4ba;
+  --text-muted: #82828a;
   --accent: #129a6b;
   --accent-hover: #16b07b;
   --accent-fg: #ffffff;
