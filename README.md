@@ -4,7 +4,7 @@
 
 # KeepDroid
 
-**Fast, verifiable Android full-storage backups and companion file management over ADB — powered by a single Rust core.**
+**Fast, verifiable Android full-storage backups and file management for macOS — powered by ADB and Rust.**
 
 [![CI](https://github.com/geeknull/keepdroid/actions/workflows/ci.yml/badge.svg)](https://github.com/geeknull/keepdroid/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/geeknull/keepdroid?display_name=tag)](https://github.com/geeknull/keepdroid/releases/latest)
@@ -14,46 +14,44 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-[Download (macOS)](https://github.com/geeknull/keepdroid/releases/latest) · [Quick Start](#quick-start) · [How It Works](#how-it-works) · [FAQ](#faq) · [Roadmap](#roadmap)
+[Download (macOS)](https://github.com/geeknull/keepdroid/releases/latest) · [Quick Start](#quick-start) · [Comparison](#comparison) · [Technical Safeguards](#technical-safeguards) · [FAQ](#faq)
 
 </div>
 
+<p align="center">
+  <img src="assets/screenshot-workbench-en.png" width="100%" alt="KeepDroid dual-pane macOS workbench" />
+</p>
+
+<details>
+  <summary><strong>View Independent Verification &amp; Audit Report UI</strong></summary>
+  <br />
+  <img src="assets/screenshot-history-en.png" width="100%" alt="KeepDroid byte-exact verification and audit report" />
+</details>
+
 ---
-
-KeepDroid is an open-source, ADB-powered Android full-storage backup tool and companion file manager. One shared Rust engine (`keepdroid-core`) powers both a lightweight **Tauri v2 desktop app** (`KeepDroid`) and a zero-dependency **CLI** (`keepdroid`).
-
-> [!NOTE]
-> **Platform status**: **macOS (Apple Silicon & Intel)** is the primary, first-class platform with Developer ID signed and Apple-notarized releases. **Linux** and **Windows** are currently experimental (build from source; bug reports and PRs welcome).
 
 ## Why KeepDroid
 
-- **Zero silent skips**: Includes `/storage/emulated/0/Android/data` and `Android/obb` by default — preserving voice recordings and app data that other ADB GUI tools silently ignore.
-- **Transparent best-effort coverage**: Covers every user storage root under `/storage` (primary `emulated/0`, dual-app / secondary users such as `emulated/999`, and external SD/USB volumes) as well as full-root `/` scans. Unreadable paths are skipped gracefully and logged in the audit report instead of aborting the backup.
-- **Loop & duplication guards only**: Automatically skips virtual kernel filesystems (`/proc`, `/sys`, `/dev`, `selinuxfs`, `debugfs`, etc.), deduplicates duplicate Android bind mounts via `/proc/self/mountinfo` (`/storage/self`, `/mnt/runtime/*`, `/mnt/pass_through/*`, `/mnt/user/*`), and never follows symlinks — with every exclusion recorded.
-- **High-throughput pulls with automatic error isolation**: Streams new subtrees with directory-level `adb pull -a` for maximum speed, falling back to per-child isolation only inside directories that fail on locked files.
-- **Independent verification & shared history**: Re-scans phone and host independently after transfer with Unicode NFC normalization (for macOS APFS), lossless case-collision mapping, host noise filtering (`.DS_Store`, `Thumbs.db`), and optional SHA-256 or MD5 checksums. CLI and Desktop share `~/.keepdroid/history/<run-id>/`.
-- **Wired USB & Wireless ADB with guided setup**: Works over USB and Android 11+ wireless ADB (`pair` / `connect`), auto-detects existing `adb` binaries, and includes guided `platform-tools` installation with official global (`dl.google.com`) and China-accessible (`googledownloads.cn` with `mirrors.cloud.tencent.com` fallback) channels, HTTP/SOCKS5 proxy support, and local ZIP/binary import.
+- **Complete backups (`Android/data` included)**: Captures voice recordings and app files that MTP and other ADB GUI tools silently skip — no root required.
+- **Never aborts on locked files**: Streams directories at full USB speed and automatically isolates unreadable system files instead of failing mid-run.
+- **Provably intact**: Independently re-scans phone and Mac after transfer (byte-exact + optional SHA-256) and writes a clear audit report.
+- **Safe sync modes**: Create dated snapshots, resume incremental updates, or mirror-sync with `_keepdroid_removed/` quarantine (never silent deletion).
+- **Desktop GUI + CLI, one engine**: Native Tauri v2 dual-pane workbench and single-binary CLI over USB or Wireless ADB, with built-in one-click `adb` setup.
+
+> [!NOTE]
+> **Platform status**: **macOS (Apple Silicon & Intel)** is the primary, first-class target with Developer ID signed and Apple-notarized releases. **Linux** and **Windows** are currently experimental (build from source; bug reports and PRs welcome).
 
 ## Comparison
 
-| Capability | MTP GUI tools | Existing ADB GUI tools | `better-adb-sync` | **KeepDroid** |
+| Capability | MTP GUI tools | Other ADB GUI tools | `better-adb-sync` | **KeepDroid** |
 | --- | --- | --- | --- | --- |
-| Copies `/sdcard/Android/data` on unrooted Android 11+ | ⚠️ Limited / unstable | ❌ Often hard-pruned | ⚠️ Manual setup | ✅ Included by default |
-| Best-effort `/` scan with logged mount dedup | ❌ No | ❌ No | ❌ No | ✅ Yes |
-| Directory-stream `adb pull -a` + recursive error isolation | ❌ No | ❌ No | ⚠️ Per-file pull | ✅ Yes |
-| Safe mirror quarantine (`_keepdroid_removed/`) | ❌ No | ❌ No | ❌ Hard delete flag | ✅ Default safe quarantine |
-| Independent NFC-normalized + optional checksum verifier | ❌ No | ❌ No | ❌ No | ✅ Yes |
+| Copies `/sdcard/Android/data` on unrooted Android 11+ | ⚠️ Unstable | ❌ Often hard-pruned | ⚠️ Manual setup | ✅ Included by default |
+| Best-effort `/` scan with mount deduplication | ❌ No | ❌ No | ❌ No | ✅ Yes |
+| Directory-stream `adb pull -a` + error isolation | ❌ No | ❌ No | ⚠️ Per-file pull | ✅ Yes |
+| Safe mirror quarantine (`_keepdroid_removed/`) | ❌ No | ❌ No | ❌ Hard delete flag | ✅ Safe quarantine |
+| Post-transfer byte-exact & SHA-256 verification | ❌ No | ❌ No | ❌ No | ✅ Yes |
 | Shared CLI + Desktop history ledger | ❌ No | ❌ No | ❌ No | ✅ Yes |
-| Companion file manager (storage + `/` browsing) | ⚠️ Partial | ✅ Yes | ❌ No | ✅ Yes |
-
-## How It Works
-
-```mermaid
-flowchart LR
-  A["1. Discover & Scan (/storage or /)"] --> B["2. Stream Pull + Error Isolation"]
-  B --> C["3. Independent Verify (NFC + Hash)"]
-  C --> D["4. Shared Audit Ledger (~/.keepdroid/history/)"]
-```
+| Companion dual-pane file manager | ⚠️ Partial | ✅ Yes | ❌ No | ✅ Yes |
 
 ## Installation
 
@@ -64,170 +62,125 @@ Download the latest release from [GitHub Releases](https://github.com/geeknull/k
 - **Desktop App (Universal — Apple Silicon & Intel)**: `KeepDroid_<version>_universal.dmg` — open the DMG and drag **KeepDroid** to Applications.
 - **Standalone CLI**: `keepdroid-<version>-aarch64-apple-darwin.tar.gz` (Apple Silicon) or `keepdroid-<version>-x86_64-apple-darwin.tar.gz` (Intel).
 
-Verify downloaded archives against the published checksums:
-
 ```sh
+# Optional: verify SHA-256 checksums
 shasum -a 256 -c SHA256SUMS.txt
 ```
 
 ### Build from Source
 
-#### Prerequisites
+<details>
+<summary>Prerequisites &amp; build commands (macOS / experimental Linux &amp; Windows)</summary>
 
-- Rust 1.85+ (with `cargo`, `rustfmt`, and `clippy`)
+- Rust 1.85+ (`cargo`, `rustfmt`, `clippy`)
 - Node.js 22+ and `pnpm` (for the desktop app)
-- Android `adb` (or install it with `keepdroid adb install`)
 - *Linux (experimental)*: `libwebkit2gtk-4.1-dev`, `libappindicator3-dev`, `librsvg2-dev`, `patchelf`
 
-#### Build the CLI
-
 ```sh
+# Build standalone CLI
 cargo build --release -p keepdroid-cli
 ./target/release/keepdroid --help
-```
 
-#### Run or Bundle the Desktop App
-
-```sh
+# Run or bundle Desktop App
 cd apps/desktop
 pnpm install
 pnpm tauri dev      # Development mode
 pnpm tauri build    # Production bundle
 ```
 
+</details>
+
 ## Quick Start
 
 ### 1. Enable ADB on Your Android Phone
 
-- **USB (recommended for 100 GB+ archives)**: Open **Settings → About phone**, tap **Build number** 7 times, then enable **Settings → Developer options → USB debugging** and trust your Mac when prompted.
-- **Wireless (Android 11+)**: Enable **Developer options → Wireless debugging**, then pair using the IP/port and 6-digit pairing code shown on your phone.
+- **USB (recommended for 100 GB+ archives)**: Open **Settings → About phone**, tap **Build number** 7 times, then enable **Developer options → USB debugging** and trust your Mac when prompted.
+- **Wireless (Android 11+)**: Enable **Developer options → Wireless debugging**, then pair with the IP/port and 6-digit code shown on screen.
 
-### 2. Using the Desktop App (macOS)
+### 2. Desktop App (macOS)
 
-1. Open **KeepDroid** from Applications (if `adb` is not installed yet, follow the one-click setup banner).
-2. Connect your phone via USB or click the **Wireless ADB** button in the top bar.
-3. Choose your backup scope (**All user data** or **Full root `/`**), target folder on your Mac, and mode (**New Archive**, **Add & Update**, or **Mirror Sync**).
-4. Start the backup, monitor live folder progress and throughput, and review the byte-exact audit report in **History**.
+1. Open **KeepDroid** (if `adb` is missing, click the top setup banner to install `platform-tools` automatically).
+2. Connect your phone via USB or click **Wireless** in the toolbar.
+3. Pick your scope (**User Data** or **Root `/`**), destination folder on Mac, and mode (**New Archive**, **Add & Update**, or **Mirror Sync**).
+4. Click **Back Up** and inspect the byte-exact audit report in **History**.
 
-### 3. Using the CLI
-
-1. Check ADB status or install `platform-tools` automatically:
+### 3. CLI
 
 ```sh
+# 1. Check or install ADB automatically
 keepdroid adb status
-keepdroid adb install                # Global official channel (default)
-# keepdroid adb install --channel china   # Mainland China mirror fallback
-```
+keepdroid adb install                # Global official channel (use --channel china in mainland China)
 
-2. List connected wired and wireless devices (or pair over Wi-Fi):
-
-```sh
+# 2. List USB / Wireless devices (or pair over Wi-Fi)
 keepdroid devices
 keepdroid devices wireless pair 192.168.1.20:37123 123456
 keepdroid devices wireless connect 192.168.1.20:41234
-```
 
-3. Inspect user storage or run a full-root `/` best-effort scan:
-
-```sh
+# 3. Scan user storage or full root (/)
 keepdroid scan --scope storage
 keepdroid scan --scope root
-```
 
-4. Run a new archive snapshot, incremental resume/update, or safe mirror sync:
-
-```sh
-# Fresh dated archive snapshot (fast-strict verification enabled by default)
+# 4. Run snapshot, incremental append, or safe mirror sync
 keepdroid backup --mode snapshot --scope storage --dest ./backups
-
-# Incremental resume/update (fast size + mtime tolerance, or strict --diff checksum)
 keepdroid backup --mode append --scope storage --dest ./backups/device-YYYY-MM-DD --diff fast
-keepdroid backup --mode append --scope storage --dest ./backups/device-YYYY-MM-DD --diff checksum
-
-# Mirror mode into an existing directory (quarantines host extras under _keepdroid_removed/<run-id>/)
 keepdroid backup --mode mirror --scope storage --dest ./backups/device-YYYY-MM-DD
-```
 
-5. Run standalone verification or inspect shared run history:
-
-```sh
+# 5. Standalone checksum verification & shared history
 keepdroid verify --local ./backups/device-YYYY-MM-DD --checksum
 keepdroid history list
 keepdroid history report <run-id>
-```
 
-6. Use companion file management or switch CLI language:
-
-```sh
-keepdroid --lang zh-CN --help
+# 6. Companion file manager & bilingual CLI output
 keepdroid files ls /storage/emulated/0
-keepdroid files ls /
+keepdroid --lang zh-CN --help
 ```
 
-## Backup Directory Layout
+## Technical Safeguards
 
-Backup files mirror the remote Android path without the leading slash so multiple storage roots and `/` directories never collide:
+```mermaid
+flowchart LR
+  A["1. Discover & Scan (/storage or /)"] --> B["2. Stream Pull + Error Isolation"]
+  B --> C["3. Independent Verify (NFC + Hash)"]
+  C --> D["4. Shared Audit Ledger (~/.keepdroid/history/)"]
+```
+
+- **Loop & duplicate-mount protection**: Prunes virtual kernel filesystems (`/proc`, `/sys`, `/dev`, `selinuxfs`, `debugfs`), deduplicates Android bind mounts via `/proc/self/mountinfo` (`/storage/self`, `/mnt/runtime/*`, `/mnt/pass_through/*`, `/mnt/user/*`), and never follows symlinks — logging every exclusion.
+- **macOS APFS fidelity**: Normalizes paths to Unicode NFC, filters host metadata noise (`.DS_Store`, `Thumbs.db`), and resolves case-insensitive filename collisions losslessly via `_keepdroid_meta/case-collisions.json`.
+- **Multi-user & external media coverage**: Discovers primary storage (`emulated/0`), dual-app / work profiles (`emulated/999`), and external SD/USB volumes (`/storage/<UUID>`) under a collision-free layout:
 
 ```text
 <backup-dir>/
-├── storage/
-│   ├── emulated/0/...
-│   ├── emulated/999/...
-│   └── <SD-UUID>/...
-├── _keepdroid_meta/
-│   ├── installed-apps.json
-│   ├── case-collisions.json
-│   └── apks/
-└── _keepdroid_removed/
-    └── <run-id>/...
+├── storage/          # Mirrors remote Android paths (emulated/0, emulated/999, <SD-UUID>, ...)
+├── _keepdroid_meta/  # installed-apps.json, case-collisions.json, optional apks/
+└── _keepdroid_removed/<run-id>/   # Quarantined host extras in mirror mode
 ```
 
-Persistent run ledgers live outside the backup payload in `~/.keepdroid/history/<run-id>/` (`manifest.json`, `report.md`, and `events.jsonl`). Override the base data directory with `KEEPDROID_HOME`.
-
-## Architecture
-
-```text
-keepdroid/
-├── Cargo.toml
-├── crates/
-│   ├── keepdroid-core/   # Shared engine: ADB backend, mount dedup, planner, backup, verify, files, apps, history
-│   └── keepdroid-cli/    # Bilingual single-binary CLI over keepdroid-core
-└── apps/
-    └── desktop/          # Tauri v2 + React + TypeScript thin desktop shell over keepdroid-core
-```
-
-See [DESIGN.md](DESIGN.md) for the full architecture specification.
+Run ledgers (`manifest.json`, `report.md`, `events.jsonl`) are stored separately in `~/.keepdroid/history/<run-id>/` (override with `KEEPDROID_HOME`). For full design details and workspace layout (`keepdroid-core`, `keepdroid-cli`, `apps/desktop`), see [DESIGN.md](DESIGN.md).
 
 ## FAQ
 
 **Why can KeepDroid read `/sdcard/Android/data` without root while Android apps cannot?**
 Android Scoped Storage blocks ordinary apps from reading other apps' `Android/data` folders, while the `adb shell` user holds `ext_data_rw` permissions on standard Android 11+ builds.
 
-**Why are some files under `/data` or vendor gallery caches still skipped?**
-Non-root ADB cannot read private `/data/data` app databases (such as WhatsApp, WeChat, SMS, or system SQLite databases) or certain locked cache files. KeepDroid skips each unreadable path without interrupting the transfer and logs the path and reason in the audit report.
+**Why are some files under `/data` or vendor caches still skipped?**
+Non-root ADB cannot access private `/data/data` app databases (such as WhatsApp, WeChat, SMS, or system SQLite databases) or certain locked cache files. KeepDroid skips unreadable paths without aborting and logs each path and reason in the audit report.
 
-**What happens when Android has two filenames that differ only by letter case on macOS APFS?**
-KeepDroid detects case collisions on case-insensitive host volumes before transfer, keeps the lexicographically first name verbatim, saves colliding siblings with a deterministic short hash suffix, records the mapping in `_keepdroid_meta/case-collisions.json`, and resolves that mapping during verification.
+**What happens when Android has two filenames differing only by case (e.g. `Photo.jpg` and `photo.jpg`) on macOS?**
+KeepDroid detects case-insensitive host volumes before transfer, keeps the first filename verbatim, saves colliding siblings with a deterministic hash suffix, records the mapping in `_keepdroid_meta/case-collisions.json`, and verifies against that mapping.
 
 ## Roadmap
 
 - Per-device concurrent transfers in Desktop (tracked in [TODO.md](TODO.md))
-- Pre-backup destination disk-space warning and custom path exclusion rules
+- Pre-backup destination disk-space warning and custom exclusion rules
 - Homebrew Cask / Formula distribution for macOS
 - First-class packaging and CI coverage for Linux and Windows
 
 ## Contributing & Security
 
-- Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, architecture rules, and PR checks.
-- Please review our [Code of Conduct](CODE_OF_CONDUCT.md) before participating.
-- To report a security vulnerability privately, see [SECURITY.md](SECURITY.md).
-- Maintainer release and macOS signing/notarization steps are documented in [RELEASING.md](RELEASING.md).
+- Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) and our [Code of Conduct](CODE_OF_CONDUCT.md).
+- Report security vulnerabilities privately via [SECURITY.md](SECURITY.md).
+- Maintainer release and macOS signing/notarization steps live in [RELEASING.md](RELEASING.md).
 
 ## License
 
-KeepDroid is dual-licensed under either:
-
-- [MIT License](LICENSE-MIT)
-- [Apache License, Version 2.0](LICENSE-APACHE)
-
-at your option. Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in KeepDroid by you, as defined in the Apache-2.0 license, shall be dual licensed as above, without any additional terms or conditions.
+KeepDroid is dual-licensed under either [MIT License](LICENSE-MIT) or [Apache License, Version 2.0](LICENSE-APACHE), at your option. Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in KeepDroid by you, as defined in the Apache-2.0 license, shall be dual licensed as above, without any additional terms or conditions.
