@@ -15,4 +15,5 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Independent post-transfer verifier with Unicode NFC normalization, host noise filtering (`.DS_Store`, `Thumbs.db`), and optional SHA-256/MD5 digest verification.
 - Shared per-run history ledger under `~/.keepdroid/history/<run-id>/` readable by both CLI and Desktop.
 - Standalone bilingual CLI (`keepdroid`) covering `devices`, `scan`, `backup`, `verify`, `history`, `apps`, `files`, and `adb` (including wired USB and wireless ADB pairing/connection plus official global and China-accessible `platform-tools` download channels).
-- Lightweight Tauri v2 + React + TypeScript desktop app (`KeepDroid`) with Simplified Chinese / English localization, light/dark themes, Backup, History, Companion File Manager, and Settings / ADB setup views.
+- Lightweight Tauri v2 + React + TypeScript desktop app (`KeepDroid`) with Simplified Chinese / English localization, light/dark themes, color skins, dual-pane Workbench, History, and Settings / ADB setup views.
+- Hardened Tauri v2 Content Security Policy, SHA-pinned CI workflows, Dependabot updates, and tag-driven signed/notarized macOS release automation.

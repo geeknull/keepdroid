@@ -1,5 +1,8 @@
 //! Single-binary bilingual CLI entry point for KeepDroid (`keepdroid`).
 
+#![forbid(unsafe_code)]
+#![deny(rustdoc::broken_intra_doc_links)]
+
 mod cli;
 
 use std::path::PathBuf;

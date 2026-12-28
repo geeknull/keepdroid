@@ -6,7 +6,9 @@
 
 [简体中文](README.zh-CN.md)
 
-KeepDroid is a fast, verifiable, ADB-powered Android full-storage backup tool and companion file manager for macOS, Linux, and Windows. One shared Rust engine (`keepdroid-core`) powers both a single-binary CLI (`keepdroid`) and a lightweight Tauri v2 desktop app (`KeepDroid`).
+KeepDroid is a fast, verifiable, ADB-powered Android full-storage backup tool and companion file manager designed primarily for **macOS** (with experimental Linux and Windows support). One shared Rust engine (`keepdroid-core`) powers both a single-binary CLI (`keepdroid`) and a lightweight Tauri v2 desktop app (`KeepDroid`).
+
+> **Platform status**: **macOS (Apple Silicon & Intel)** is the primary, first-class target with signed and notarized releases. **Linux** and **Windows** are currently experimental (build from source; bug reports and PRs welcome).
 
 ## Why KeepDroid
 
@@ -31,20 +33,26 @@ KeepDroid is a fast, verifiable, ADB-powered Android full-storage backup tool an
 
 ## Installation
 
-### Prerequisites
+### Download Prebuilt Releases (macOS)
+
+Download the signed and notarized macOS desktop installer (`.dmg`) or the standalone `keepdroid` CLI binary from [GitHub Releases](https://github.com/geeknull/keepdroid/releases).
+
+### Build from Source
+
+#### Prerequisites
 
 - Rust 1.85+ (with `cargo`, `rustfmt`, and `clippy`)
 - Node.js 22+ and `pnpm` (for the desktop app)
 - Android `adb` (or install it with `keepdroid adb install`)
 
-### Build the CLI
+#### Build the CLI
 
 ```sh
 cargo build --release -p keepdroid-cli
 ./target/release/keepdroid --help
 ```
 
-### Run the Desktop App
+#### Run the Desktop App
 
 ```sh
 cd apps/desktop
@@ -157,6 +165,13 @@ Non-root ADB cannot read private `/data/data` app databases (such as WeChat, SMS
 
 **What happens when Android has two filenames that differ only by letter case on macOS APFS?**
 KeepDroid detects case collisions on case-insensitive host volumes before transfer, keeps the lexicographically first name verbatim, saves colliding siblings with a deterministic short hash suffix, records the mapping in `_keepdroid_meta/case-collisions.json`, and resolves that mapping during verification.
+
+## Contributing & Security
+
+- Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, architecture rules, and PR checks.
+- Please review our [Code of Conduct](CODE_OF_CONDUCT.md) before participating.
+- To report a security vulnerability privately, see [SECURITY.md](SECURITY.md).
+- Maintainer release and macOS signing/notarization steps are documented in [RELEASING.md](RELEASING.md).
 
 ## License
 

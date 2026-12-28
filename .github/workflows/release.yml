@@ -1,0 +1,262 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      require_signing:
+        description: "Fail if Apple Developer ID signing secrets are not configured"
+        type: boolean
+        default: true
+
+permissions: {}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-macos-desktop:
+    name: Build macOS Desktop (${{ matrix.target }})
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            arch_label: aarch64
+          - target: x86_64-apple-darwin
+            arch_label: x64
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Verify Apple signing secrets for tagged release
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          REQUIRE_SIGNING: ${{ github.event_name == 'push' || inputs.require_signing }}
+        run: |
+          if [[ "$REQUIRE_SIGNING" == "true" ]]; then
+            if [[ -z "$APPLE_CERTIFICATE" || -z "$APPLE_CERTIFICATE_PASSWORD" || -z "$APPLE_SIGNING_IDENTITY" ]]; then
+              echo "::error::Missing required macOS signing secrets (APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY). See RELEASING.md."
+              exit 1
+            fi
+            has_api_key=false
+            has_apple_id=false
+            if [[ -n "$APPLE_API_KEY" && -n "$APPLE_API_ISSUER" && -n "$APPLE_API_KEY_P8" ]]; then
+              has_api_key=true
+            fi
+            if [[ -n "$APPLE_ID" && -n "$APPLE_PASSWORD" && -n "$APPLE_TEAM_ID" ]]; then
+              has_apple_id=true
+            fi
+            if [[ "$has_api_key" != "true" && "$has_apple_id" != "true" ]]; then
+              echo "::error::Missing macOS notarization secrets (either APPLE_API_KEY/APPLE_API_ISSUER/APPLE_API_KEY_P8 or APPLE_ID/APPLE_PASSWORD/APPLE_TEAM_ID). See RELEASING.md."
+              exit 1
+            fi
+          fi
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cache Cargo registry and build artifacts
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          key: release-desktop-${{ matrix.target }}
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 12
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/desktop/pnpm-lock.yaml
+
+      - name: Install frontend dependencies
+        working-directory: apps/desktop
+        run: pnpm install --frozen-lockfile
+
+      - name: Materialize App Store Connect API key if provided
+        shell: bash
+        env:
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          if [[ -n "$APPLE_API_KEY_P8" ]]; then
+            key_path="$RUNNER_TEMP/AuthKey.p8"
+            printf '%s\n' "$APPLE_API_KEY_P8" > "$key_path"
+            chmod 600 "$key_path"
+            echo "APPLE_API_KEY_PATH=$key_path" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build, sign, and notarize macOS DMG
+        working-directory: apps/desktop
+        shell: bash
+        env:
+          _APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          _APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          _APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          _APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          _APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          _APPLE_ID: ${{ secrets.APPLE_ID }}
+          _APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          _APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          for var in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_API_KEY APPLE_API_ISSUER APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            src="_$var"
+            if [[ -n "${!src}" ]]; then
+              export "$var=${!src}"
+            fi
+          done
+          pnpm tauri build --target ${{ matrix.target }} --bundles dmg
+
+      - name: Remove temporary notarization key
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/AuthKey.p8"
+
+      - name: Collect DMG artifact
+        shell: bash
+        run: |
+          mkdir -p release-artifacts
+          dmg_dir="target/${{ matrix.target }}/release/bundle/dmg"
+          shopt -s nullglob
+          dmgs=("$dmg_dir"/*.dmg)
+          if [[ ${#dmgs[@]} -eq 0 ]]; then
+            echo "::error::No DMG found in $dmg_dir"
+            exit 1
+          fi
+          cp "${dmgs[@]}" release-artifacts/
+          ls -lh release-artifacts/
+
+      - name: Upload macOS DMG artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: macos-desktop-${{ matrix.arch_label }}
+          path: release-artifacts/*.dmg
+          if-no-files-found: error
+
+  build-macos-cli:
+    name: Build macOS CLI (${{ matrix.target }})
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - aarch64-apple-darwin
+          - x86_64-apple-darwin
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cache Cargo registry and build artifacts
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          key: release-cli-${{ matrix.target }}
+
+      - name: Build CLI release binary
+        run: cargo build --release --locked -p keepdroid-cli --target ${{ matrix.target }}
+
+      - name: Sign macOS CLI binary when signing secrets are configured
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          if [[ -n "$APPLE_CERTIFICATE" && -n "$APPLE_CERTIFICATE_PASSWORD" && -n "$APPLE_SIGNING_IDENTITY" ]]; then
+            keychain="$RUNNER_TEMP/keepdroid-cli-signing.keychain-db"
+            keychain_pass="$(openssl rand -base64 24)"
+            cert_file="$RUNNER_TEMP/cert.p12"
+            printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > "$cert_file"
+            security create-keychain -p "$keychain_pass" "$keychain"
+            security set-keychain-settings -lut 21600 "$keychain"
+            security unlock-keychain -p "$keychain_pass" "$keychain"
+            security import "$cert_file" -P "$APPLE_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+            security set-key-partition-list -S apple-tool:,apple: -k "$keychain_pass" "$keychain"
+            security list-keychains -d user -s "$keychain"
+            codesign --force --options runtime --timestamp --sign "$APPLE_SIGNING_IDENTITY" \
+              "target/${{ matrix.target }}/release/keepdroid"
+            codesign --verify --strict --verbose=2 "target/${{ matrix.target }}/release/keepdroid"
+          fi
+
+      - name: Clean up temporary signing keychain
+        if: always()
+        shell: bash
+        run: |
+          rm -f "$RUNNER_TEMP/cert.p12"
+          if [[ -f "$RUNNER_TEMP/keepdroid-cli-signing.keychain-db" ]]; then
+            security delete-keychain "$RUNNER_TEMP/keepdroid-cli-signing.keychain-db" || true
+          fi
+
+      - name: Package CLI archive
+        shell: bash
+        run: |
+          mkdir -p release-artifacts
+          version="${GITHUB_REF_NAME:-dev}"
+          version="${version#v}"
+          stage="$RUNNER_TEMP/keepdroid-${version}-${{ matrix.target }}"
+          mkdir -p "$stage"
+          cp "target/${{ matrix.target }}/release/keepdroid" "$stage/keepdroid"
+          cp README.md LICENSE LICENSE-MIT LICENSE-APACHE "$stage/"
+          tar -czf "release-artifacts/keepdroid-${version}-${{ matrix.target }}.tar.gz" \
+            -C "$RUNNER_TEMP" "keepdroid-${version}-${{ matrix.target }}"
+          ls -lh release-artifacts/
+
+      - name: Upload macOS CLI archive
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: macos-cli-${{ matrix.target }}
+          path: release-artifacts/*.tar.gz
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish Draft GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-macos-desktop, build-macos-cli]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download all release artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          path: dist-artifacts
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        working-directory: dist-artifacts
+        run: |
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create Draft GitHub Release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          draft: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          generate_release_notes: true
+          files: dist-artifacts/*

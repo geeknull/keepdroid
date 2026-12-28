@@ -6,7 +6,9 @@
 
 [English](README.md)
 
-KeepDroid 是一个基于 ADB、支持独立对账验证的 Android 全存储备份工具与伴生文件管理器，支持 macOS、Linux 与 Windows。同一套共享 Rust 核心库（`keepdroid-core`）同时驱动零依赖单二进制 CLI（`keepdroid`）和轻量 Tauri v2 桌面端（`KeepDroid`）。
+KeepDroid 是一个基于 ADB、支持独立对账验证的 Android 全存储备份工具与伴生文件管理器，优先面向 **macOS** 打造（Linux 与 Windows 当前为实验性支持）。同一套共享 Rust 核心库（`keepdroid-core`）同时驱动零依赖单二进制 CLI（`keepdroid`）和轻量 Tauri v2 桌面端（`KeepDroid`）。
+
+> **平台支持状态**：**macOS（Apple Silicon 与 Intel）** 为一等主力支持平台，提供经过官方签名与公证的发布包；**Linux** 与 **Windows** 当前为实验性支持（可自行源码构建，欢迎反馈问题与提交 PR）。
 
 ## 为什么做 KeepDroid
 
@@ -31,20 +33,26 @@ KeepDroid 是一个基于 ADB、支持独立对账验证的 Android 全存储备
 
 ## 安装与构建
 
-### 环境依赖
+### 下载预编译发布包（macOS）
+
+前往 [GitHub Releases](https://github.com/geeknull/keepdroid/releases) 直接下载经过签名与公证的 macOS 桌面端安装包（`.dmg`）或独立 `keepdroid` CLI 二进制文件。
+
+### 从源码构建
+
+#### 环境依赖
 
 - Rust 1.85+（含 `cargo`、`rustfmt`、`clippy`）
 - Node.js 22+ 与 `pnpm`（用于桌面端）
 - Android `adb`（也可直接通过 `keepdroid adb install` 安装）
 
-### 构建单二进制 CLI
+#### 构建单二进制 CLI
 
 ```sh
 cargo build --release -p keepdroid-cli
 ./target/release/keepdroid --help
 ```
 
-### 运行桌面端
+#### 运行桌面端
 
 ```sh
 cd apps/desktop
@@ -157,6 +165,13 @@ Android 11+ 分区存储限制了普通应用跨目录访问 `Android/data`，�
 
 **macOS APFS 默认大小写不敏感，手机同目录出现 `Photo.jpg` 与 `photo.jpg` 怎么办？**
 KeepDroid 会在传输前主动检测本地卷的大小写特性，对冲突文件保留字典序第一项原名，其余项使用确定性短哈希后缀无损落盘并将映射写入 `_keepdroid_meta/case-collisions.json`，校验阶段读取该映射表完成精确核对，避免静默覆盖。
+
+## 参与贡献与安全反馈
+
+- 欢迎提交 Issue 与 PR，开发环境与检查要求详见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+- 参与社区交流请遵守 [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)。
+- 如发现安全漏洞，请勿直接提公开 Issue，参见 [SECURITY.md](SECURITY.md) 进行私密上报。
+- 维护者发版与 macOS 签名公证流程见 [RELEASING.md](RELEASING.md)。
 
 ## 开源协议
 

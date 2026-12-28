@@ -1,5 +1,7 @@
 //! Thin Tauri v2 command host delegating all operations to `keepdroid-core`.
 
+#![deny(rustdoc::broken_intra_doc_links)]
+
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -1317,6 +1319,9 @@ fn query_volume_space(path: &std::path::Path) -> (Option<u64>, Option<u64>) {
     let Ok(c_path) = CString::new(path.as_os_str().as_bytes()) else {
         return (None, None);
     };
+    // SAFETY: `libc::statvfs` is a plain C struct of integer fields where all-zeros is a valid
+    // initial state, and `c_path.as_ptr()` is a valid NUL-terminated C string for the duration
+    // of the call.
     let mut stat: libc::statvfs = unsafe { std::mem::zeroed() };
     let rc = unsafe { libc::statvfs(c_path.as_ptr(), &mut stat) };
     if rc != 0 {
@@ -1577,6 +1582,13 @@ fn open_external_url(url: String) -> Result<(), String> {
     if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
         return Err("only http:// and https:// URLs are allowed".to_string());
     }
+    if trimmed.chars().any(|c| {
+        c.is_control()
+            || c.is_whitespace()
+            || matches!(c, '"' | '\'' | '<' | '>' | '`' | '|' | '^' | '%')
+    }) {
+        return Err("URL contains unsupported characters".to_string());
+    }
     #[cfg(target_os = "macos")]
     {
         std::process::Command::new("open")
@@ -1593,6 +1605,9 @@ fn open_external_url(url: String) -> Result<(), String> {
     }
     #[cfg(windows)]
     {
+        if trimmed.contains('&') {
+            return Err("URL contains characters unsafe for Windows shell launch".to_string());
+        }
         std::process::Command::new("cmd")
             .args(["/C", "start", "", trimmed])
             .spawn()

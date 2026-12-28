@@ -28,6 +28,8 @@ APPLE_SIGNING_IDENTITY="Developer ID Application: <Your Name> (<Team ID>)" \
   pnpm tauri build --bundles app
 ```
 
+For official signed and notarized macOS releases through GitHub Actions, see [RELEASING.md](RELEASING.md).
+
 ## Architecture rules
 
 - Keep backup, scanning, mount deduplication, verification, and ADB protocol logic inside `crates/keepdroid-core`.

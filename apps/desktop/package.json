@@ -2,6 +2,16 @@
   "name": "keepdroid-desktop",
   "private": true,
   "version": "0.1.0",
+  "license": "MIT OR Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/geeknull/keepdroid.git",
+    "directory": "apps/desktop"
+  },
+  "engines": {
+    "node": ">=22",
+    "pnpm": ">=9"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",

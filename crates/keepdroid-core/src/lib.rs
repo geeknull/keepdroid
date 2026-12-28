@@ -5,7 +5,9 @@
 //! streaming backups with recursive error isolation, independent verification,
 //! companion file management, and shared run history persistence.
 
+#![forbid(unsafe_code)]
 #![warn(missing_docs)]
+#![deny(rustdoc::broken_intra_doc_links)]
 
 pub mod adb;
 pub mod apps;

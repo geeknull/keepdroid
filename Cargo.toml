@@ -10,8 +10,8 @@ members = [
 version = "0.1.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/keepdroid/keepdroid"
-authors = ["KeepDroid Contributors"]
+repository = "https://github.com/geeknull/keepdroid"
+authors = ["geeknull"]
 rust-version = "1.85"
 
 [workspace.dependencies]
