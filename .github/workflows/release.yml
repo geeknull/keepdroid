@@ -225,7 +225,7 @@ jobs:
           stage="$RUNNER_TEMP/keepdroid-${version}-${{ matrix.target }}"
           mkdir -p "$stage"
           cp "target/${{ matrix.target }}/release/keepdroid" "$stage/keepdroid"
-          cp README.md LICENSE LICENSE-MIT LICENSE-APACHE "$stage/"
+          cp README.md LICENSE-MIT LICENSE-APACHE "$stage/"
           tar -czf "release-artifacts/keepdroid-${version}-${{ matrix.target }}.tar.gz" \
             -C "$RUNNER_TEMP" "keepdroid-${version}-${{ matrix.target }}"
           ls -lh release-artifacts/

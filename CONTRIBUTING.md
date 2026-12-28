@@ -61,4 +61,4 @@ Use Conventional Commits with concise, imperative subjects:
 
 ## Licensing
 
-By contributing to KeepDroid, you agree that your contributions are dual-licensed under MIT and Apache-2.0 as described in [LICENSE](LICENSE).
+By contributing to KeepDroid, you agree that your contributions are dual-licensed under [MIT](LICENSE-MIT) and [Apache-2.0](LICENSE-APACHE).
