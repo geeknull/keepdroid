@@ -32,9 +32,9 @@
 
 ## Why KeepDroid
 
-Android-to-macOS file transfer is not a new category—plenty of mature tools already exist, and they work well for dragging a few photos or documents across. The gap appears when you want to **copy hundreds of gigabytes and tens of thousands of mixed files onto your Mac in one unattended run so you can organize them later**: most tools struggle to finish reliably in a single pass, either stalling mid-way with no clue what hung or leaving you unsure whether folders were quietly skipped.
+There are already plenty of Android file-transfer tools for macOS, and they work well for dragging a few photos or documents across. The trouble starts when you want to **copy hundreds of gigabytes and tens of thousands of mixed files onto your Mac in one unattended run so you can organize them later**—most tools struggle to finish reliably in a single pass, either stalling mid-way with no clue what hung or leaving you unsure whether folders were quietly skipped.
 
-KeepDroid was built specifically to make **large-scale, full-device archival predictable and trustworthy**. Battle-tested end-to-end on real multi-hundred-gigabyte, tens-of-thousands-of-files device archives, it saturates your USB connection, shows every active folder and skipped path in real time, moves cleanly past locked files without hanging, and verifies every byte afterward.
+KeepDroid exists for a simple reason: **making multi-hundred-gigabyte, tens-of-thousands-of-files backups finish cleanly in one go**. Tested end-to-end at that scale on real devices, it saturates your USB connection, shows every active folder and skipped path in real time, moves past locked files without hanging, and verifies every byte afterward.
 
 - **High throughput, even on massive small-file trees**: Pipelines scanning with transfer and uses persistent directory-level `adb pull -a` streams to saturate your USB link without per-file process overhead.
 - **No black-box stalls**: Live per-folder queue, rolling speed/ETA, stall watchdog, and automatic isolation of locked system files—so you always see where things stand and transfers never hang mid-run.
