@@ -32,15 +32,15 @@
 
 ## Why KeepDroid
 
-There are already plenty of Android file-transfer tools for macOS, and they work well for dragging a few photos or documents across. The trouble starts when you want to **copy hundreds of gigabytes and tens of thousands of mixed files onto your Mac in one unattended run so you can organize them later**—most tools struggle to finish reliably in a single pass, either stalling mid-way with no clue what hung or leaving you unsure whether folders were quietly skipped.
+Plenty of Android file-transfer tools already exist for macOS, yet **copying hundreds of gigabytes and tens of thousands of files in one go** rarely finishes cleanly—transfers stall with no clue what hung, and even completed runs leave you guessing what was missed.
 
-KeepDroid exists for a simple reason: **making multi-hundred-gigabyte, tens-of-thousands-of-files backups finish cleanly in one go**. Tested end-to-end at that scale on real devices, it saturates your USB connection, shows every active folder and skipped path in real time, moves past locked files without hanging, and verifies every byte afterward.
+KeepDroid is built so you can **dump your entire phone onto your Mac first and organize it later**: tested end-to-end at multi-hundred-gigabyte scale, it runs without black-box stalls and verifies every byte afterward so you can actually trust the backup.
 
-- **High throughput, even on massive small-file trees**: Pipelines scanning with transfer and uses persistent directory-level `adb pull -a` streams to saturate your USB link without per-file process overhead.
-- **No black-box stalls**: Live per-folder queue, rolling speed/ETA, stall watchdog, and automatic isolation of locked system files—so you always see where things stand and transfers never hang mid-run.
-- **Complete backups (`Android/data` included)**: Captures voice recordings and app media that MTP and many GUI tools skip by default—no root required.
-- **Provably intact**: Independently re-scans phone and Mac after transfer (byte-exact + optional SHA-256) and writes a permanent audit report.
-- **Safe modes, GUI + CLI**: Choose dated snapshots, incremental updates, or mirror sync with `_keepdroid_removed/` quarantine—across a native Tauri v2 dual-pane app and a single-binary CLI (USB or Wireless ADB).
+- **Full USB speed on small-file trees**: Concurrent scan-while-transfer pipeline + persistent `adb pull -a` directory streams eliminate per-file process overhead.
+- **No black-box stalls**: Live folder queue, current path, stall watchdog, and automatic isolation of locked files—transfers never freeze mid-run.
+- **Includes `Android/data` by default**: Preserves voice recordings and app media without root, instead of silently skipping them.
+- **Independently verified**: Re-scans phone and Mac after transfer (byte-exact + optional SHA-256) and writes a permanent audit report.
+- **Safe modes, GUI + CLI**: Snapshots, incremental updates, or mirror sync with `_keepdroid_removed/` quarantine—across a native Tauri v2 app and a single-binary CLI (USB or Wireless ADB).
 
 > [!NOTE]
 > **Platform status**: **macOS (Apple Silicon & Intel)** is the primary, first-class target with Developer ID signed and Apple-notarized releases. **Linux** and **Windows** are currently experimental (build from source; bug reports and PRs welcome).
