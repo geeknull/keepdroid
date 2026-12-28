@@ -32,9 +32,9 @@
 
 ## Why KeepDroid
 
-macOS already has plenty of tools for dragging a few files to and from an Android phone. KeepDroid is built for a different moment: **getting everything off your phone onto your Mac first so you can organize it later—without babysitting a frozen progress bar.**
+Android-to-macOS file transfer is not a new category—plenty of mature tools already exist, and they work well for dragging a few photos or documents across. The gap appears when you want to **copy hundreds of gigabytes and tens of thousands of mixed files onto your Mac in one unattended run so you can organize them later**: most tools struggle to finish reliably in a single pass, either stalling mid-way with no clue what hung or leaving you unsure whether folders were quietly skipped.
 
-Full-device copies tend to break down in two ways: they stall mid-transfer with no clue what hung, and even when they finish, you cannot be sure nothing was quietly skipped. KeepDroid is designed for **speed, visibility, and trust**—even on a multi-hour, hundred-gigabyte archive, it saturates your USB connection, shows every active folder and skipped path in real time, moves cleanly past locked files, and verifies every byte afterward.
+KeepDroid was built specifically to make **large-scale, full-device archival predictable and trustworthy**. Battle-tested end-to-end on real multi-hundred-gigabyte, tens-of-thousands-of-files device archives, it saturates your USB connection, shows every active folder and skipped path in real time, moves cleanly past locked files without hanging, and verifies every byte afterward.
 
 - **High throughput, even on massive small-file trees**: Pipelines scanning with transfer and uses persistent directory-level `adb pull -a` streams to saturate your USB link without per-file process overhead.
 - **No black-box stalls**: Live per-folder queue, rolling speed/ETA, stall watchdog, and automatic isolation of locked system files—so you always see where things stand and transfers never hang mid-run.
