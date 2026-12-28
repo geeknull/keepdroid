@@ -1,10 +1,52 @@
 # Releasing KeepDroid
 
-This document covers the maintainer workflow for shipping signed and notarized **macOS** releases (and standalone CLI artifacts) through GitHub Actions.
+This document covers the maintainer workflow for shipping signed and notarized **macOS** releases (and standalone CLI artifacts).
 
-## Prerequisites & GitHub Actions Secrets
+## Recommended: Local Signed & Notarized macOS Release
 
-Never commit Apple signing certificates, passwords, Team IDs, or App Store Connect keys to Git. Configure them as repository secrets under **Settings → Secrets and variables → Actions** on `geeknull/keepdroid`:
+Building locally keeps your Apple **Developer ID Application** private key inside your macOS Keychain (never exported to CI).
+
+### One-Time Keychain Setup
+
+1. Ensure a valid **Developer ID Application** certificate is installed in Keychain (`security find-identity -v -p codesigning`).
+2. Store an Apple notarization profile in Keychain (reusable across projects under the same Apple Developer Team):
+
+   ```sh
+   xcrun notarytool store-credentials "keepdroid-notary" \
+     --apple-id "<your-apple-id>" \
+     --team-id "<your-team-id>" \
+     --password "<app-specific-password>"
+   ```
+
+3. Optional (to build a **Universal** Apple Silicon + Intel `.dmg` and both CLI targets):
+
+   ```sh
+   rustup target add aarch64-apple-darwin x86_64-apple-darwin
+   ```
+
+### Cut & Upload a Release
+
+1. Update versions consistently across `Cargo.toml`, `apps/desktop/package.json`, `apps/desktop/src-tauri/tauri.conf.json`, and `CHANGELOG.md`, then verify all local checks pass (`cargo fmt`, `cargo clippy`, `cargo test --workspace`, `pnpm typecheck && pnpm lint && pnpm build`).
+2. Build, Developer ID sign, notarize, staple, and checksum all macOS artifacts:
+
+   ```sh
+   APPLE_NOTARY_PROFILE="<your-keychain-profile>" ./scripts/release-macos.sh 0.1.0
+   ```
+
+3. Tag and create a **Draft** GitHub Release for final review:
+
+   ```sh
+   git tag -a v0.1.0 -m "KeepDroid v0.1.0"
+   git push origin main v0.1.0
+   gh release create v0.1.0 dist-release/v0.1.0/* \
+     --draft --title "KeepDroid v0.1.0" --generate-notes
+   ```
+
+---
+
+## Optional: GitHub Actions CI Release (`.github/workflows/release.yml`)
+
+`.github/workflows/release.yml` is configured for manual `workflow_dispatch` by default. If you later prefer fully automated tag-driven CI releases, configure the repository secrets below under **Settings → Secrets and variables → Actions** on `geeknull/keepdroid` and uncomment the `push.tags` trigger in `.github/workflows/release.yml`:
 
 ### Required for macOS Code Signing
 

@@ -16,6 +16,7 @@ Thumbs.db
 # Local test logs & temporary backups
 *.log
 tmp/
+dist-release/
 
 # Local private notes & real-device postmortems (never committed)
 private/

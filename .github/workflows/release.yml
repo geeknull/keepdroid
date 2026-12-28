@@ -1,9 +1,13 @@
 name: Release
 
+# Default to manual dispatch while releases are built, signed, and notarized
+# locally on macOS with Keychain Developer ID credentials (see RELEASING.md).
+# To switch to fully automated tag-driven CI releases, configure the Apple
+# signing/notarization GitHub Actions Secrets and uncomment the `push.tags` trigger.
 on:
-  push:
-    tags:
-      - "v*"
+  # push:
+  #   tags:
+  #     - "v*"
   workflow_dispatch:
     inputs:
       require_signing:
