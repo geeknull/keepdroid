@@ -4,7 +4,7 @@
 
 # KeepDroid
 
-**Fast, verifiable Android full-storage backups and file management for macOS — powered by ADB and Rust.**
+**Fast, verifiable Android full-storage backups and file management for macOS, built with ADB and Rust.**
 
 [![CI](https://github.com/geeknull/keepdroid/actions/workflows/ci.yml/badge.svg)](https://github.com/geeknull/keepdroid/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/geeknull/keepdroid?display_name=tag)](https://github.com/geeknull/keepdroid/releases/latest)
@@ -32,15 +32,15 @@
 
 ## Why KeepDroid
 
-Plenty of Android file-transfer tools already exist for macOS, yet **copying hundreds of gigabytes and tens of thousands of files in one go** rarely finishes cleanly—transfers stall with no clue what hung, and even completed runs leave you guessing what was missed.
+Plenty of Android file-transfer tools already exist for macOS, yet **copying hundreds of gigabytes and tens of thousands of files in one run** rarely finishes cleanly. Transfers stall without showing what hung, and even completed runs leave you unsure whether folders were quietly skipped.
 
-KeepDroid is built so you can **dump your entire phone onto your Mac first and organize it later**: tested end-to-end at multi-hundred-gigabyte scale, it runs without black-box stalls and verifies every byte afterward so you can actually trust the backup.
+KeepDroid has a straightforward goal: **copy everything readable off your phone onto your Mac first, so you can sort through it later**. Tested end-to-end on real multi-hundred-gigabyte device backups, it keeps moving past locked files without hanging, shows progress and skipped paths clearly, and verifies every byte afterward.
 
-- **Full USB speed on small-file trees**: Concurrent scan-while-transfer pipeline + persistent `adb pull -a` directory streams eliminate per-file process overhead.
-- **No black-box stalls**: Live folder queue, current path, stall watchdog, and automatic isolation of locked files—transfers never freeze mid-run.
-- **Includes `Android/data` by default**: Preserves voice recordings and app media without root, instead of silently skipping them.
-- **Independently verified**: Re-scans phone and Mac after transfer (byte-exact + optional SHA-256) and writes a permanent audit report.
-- **Safe modes, GUI + CLI**: Snapshots, incremental updates, or mirror sync with `_keepdroid_removed/` quarantine—across a native Tauri v2 app and a single-binary CLI (USB or Wireless ADB).
+- **Fast on large small-file trees**: Concurrent scan-while-transfer pipeline and directory-level `adb pull -a` streams avoid per-file process overhead.
+- **Transparent progress, no hangs**: Live folder queue, current file path, stall detection, and automatic isolation of locked system files.
+- **Includes `Android/data` by default**: Preserves voice recordings and app media without root instead of silently skipping them.
+- **Independent post-transfer verification**: Re-scans phone and Mac after copying (byte-exact + optional SHA-256) and saves an audit report.
+- **Desktop GUI + CLI**: Dated snapshots, incremental updates, or mirror sync with `_keepdroid_removed/` quarantine, shared across a Tauri v2 app and a single-binary CLI (USB or Wireless ADB).
 
 > [!NOTE]
 > **Platform status**: **macOS (Apple Silicon & Intel)** is the primary, first-class target with Developer ID signed and Apple-notarized releases. **Linux** and **Windows** are currently experimental (build from source; bug reports and PRs welcome).
@@ -51,7 +51,7 @@ KeepDroid is built so you can **dump your entire phone onto your Mac first and o
 
 Download the latest release from [GitHub Releases](https://github.com/geeknull/keepdroid/releases/latest):
 
-- **Desktop App (Universal — Apple Silicon & Intel)**: `KeepDroid_<version>_universal.dmg` — open the DMG and drag **KeepDroid** to Applications.
+- **Desktop App (Universal, Apple Silicon & Intel)**: Download `KeepDroid_<version>_universal.dmg`, open it, and drag **KeepDroid** to Applications.
 - **Standalone CLI**: `keepdroid-<version>-aarch64-apple-darwin.tar.gz` (Apple Silicon) or `keepdroid-<version>-x86_64-apple-darwin.tar.gz` (Intel).
 
 ```sh
@@ -136,7 +136,7 @@ flowchart LR
   C --> D["4. Shared Audit Ledger (~/.keepdroid/history/)"]
 ```
 
-- **Loop & duplicate-mount protection**: Prunes virtual kernel filesystems (`/proc`, `/sys`, `/dev`, `selinuxfs`, `debugfs`), deduplicates Android bind mounts via `/proc/self/mountinfo` (`/storage/self`, `/mnt/runtime/*`, `/mnt/pass_through/*`, `/mnt/user/*`), and never follows symlinks — logging every exclusion.
+- **Loop & duplicate-mount protection**: Prunes virtual kernel filesystems (`/proc`, `/sys`, `/dev`, `selinuxfs`, `debugfs`), deduplicates Android bind mounts via `/proc/self/mountinfo` (`/storage/self`, `/mnt/runtime/*`, `/mnt/pass_through/*`, `/mnt/user/*`), never follows symlinks, and logs every exclusion.
 - **macOS APFS fidelity**: Normalizes paths to Unicode NFC, filters host metadata noise (`.DS_Store`, `Thumbs.db`), and resolves case-insensitive filename collisions losslessly via `_keepdroid_meta/case-collisions.json`.
 - **Multi-user & external media coverage**: Discovers primary storage (`emulated/0`), dual-app / work profiles (`emulated/999`), and external SD/USB volumes (`/storage/<UUID>`) under a collision-free layout:
 
@@ -169,7 +169,7 @@ KeepDroid detects case-insensitive host volumes before transfer, keeps the first
 
 ## Contributing & Security
 
-- Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) and our [Code of Conduct](CODE_OF_CONDUCT.md).
+- Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) and our [Code of Conduct](CODE_OF_CONDUCT.md).
 - Report security vulnerabilities privately via [SECURITY.md](SECURITY.md).
 - Maintainer release and macOS signing/notarization steps live in [RELEASING.md](RELEASING.md).
 

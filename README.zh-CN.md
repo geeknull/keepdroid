@@ -4,7 +4,7 @@
 
 # KeepDroid
 
-**面向 macOS 的高速、可独立对账 Android 全存储备份与文件管理工具——基于 ADB 与 Rust。**
+**基于 ADB 与 Rust 的 macOS Android 全存储备份与文件管理工具。**
 
 [![CI](https://github.com/geeknull/keepdroid/actions/workflows/ci.yml/badge.svg)](https://github.com/geeknull/keepdroid/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/geeknull/keepdroid?display_name=tag)](https://github.com/geeknull/keepdroid/releases/latest)
@@ -32,15 +32,15 @@
 
 ## 为什么做 KeepDroid
 
-市面上的 Android 传文件工具已经很多了，但面对**几百 GB 数据、几万个零散文件的全盘备份**，往往很难一次性稳定跑完——中途卡壳了看不出卡在哪，跑完了也不敢确定到底有没有漏。
+市面上的 Android 传文件工具已经很多了，但遇到**几百 GB 数据、几万个零散文件的全盘备份**，大多很难一次性稳定跑完：中途卡住了看不到卡在哪个文件，跑完了也不清楚有没有目录被悄悄跳过。
 
-KeepDroid 就是为了让你**先把整部手机稳稳搬到电脑上、之后再慢慢整理**：针对百 GB 级与数万文件的整机场景做过完整稳定性实测，点下开始就不卡死、过程全透明、跑完逐字节对账，结果真正可信。
+KeepDroid 的目标很直接：**先把整部手机能读到的数据完整拷到电脑上，方便之后在电脑上慢慢整理**。它做过几百 GB、数万文件的真机全盘稳定性测试，传输过程不卡壳，进度和跳过项都能直接看到，传完会做一次独立对账。
 
-- **高速跑满带宽**：边扫描边传输 + 目录级 `adb pull -a` 持续流，几万个碎文件也能跑满 USB 速度。
-- **不卡壳、不黑盒**：实时展示目录队列、当前文件与速率，遇到锁死或无权限文件自动隔离绕过，绝不卡在半路。
-- **默认包含 `Android/data`**：免 Root 完整保留系统录音机、应用媒体等常被静默跳过的数据。
-- **跑完独立对账**：传输后独立重扫手机与电脑（逐字节核对 + 可选 SHA-256），生成审计报告，漏没漏一目了然。
-- **安全模式，桌面 + CLI**：支持新建归档、增量补齐与 `_keepdroid_removed/` 隔离镜像；Tauri v2 双栏桌面端与单二进制 CLI 共用账本（有线/无线 ADB）。
+- **碎文件传输快**：边扫描边传输 + 目录级 `adb pull -a` 持续流，几万个小文件也能跑满 USB 带宽。
+- **过程可控**：实时显示目录队列、当前文件和速率；遇到被锁死或无权限的系统文件会自动隔离跳过，不会把整次任务卡住。
+- **默认包含 `Android/data`**：免 Root 保留系统录音机、应用媒体等常被其他工具跳过的数据。
+- **传完独立对账**：拷贝结束后重新扫描手机与电脑（逐字节比对 + 可选 SHA-256），生成对账报告。
+- **桌面端 + CLI**：支持新建归档、增量补齐和带 `_keepdroid_removed/` 隔离区的镜像同步；Tauri v2 双栏桌面端与单二进制 CLI 共用历史记录（支持有线和无线 ADB）。
 
 > [!NOTE]
 > **平台支持状态**：**macOS（Apple Silicon 与 Intel 通用）** 为一等主力平台，提供 Developer ID 官方签名与 Apple 公证安装包；**Linux** 与 **Windows** 当前为实验性支持（可源码构建，欢迎反馈与 PR）。
@@ -51,7 +51,7 @@ KeepDroid 就是为了让你**先把整部手机稳稳搬到电脑上、之后�
 
 前往 [GitHub Releases](https://github.com/geeknull/keepdroid/releases/latest) 下载最新版本：
 
-- **桌面端安装包（Universal 通用版，兼容 Apple Silicon 与 Intel）**：`KeepDroid_<version>_universal.dmg` — 打开后拖入“应用程序”即可运行。
+- **桌面端安装包（Universal 通用版，支持 Apple Silicon 与 Intel）**：下载 `KeepDroid_<version>_universal.dmg`，打开后拖入“应用程序”即可。
 - **独立 CLI 二进制**：`keepdroid-<version>-aarch64-apple-darwin.tar.gz`（Apple Silicon）或 `keepdroid-<version>-x86_64-apple-darwin.tar.gz`（Intel）。
 
 ```sh
@@ -136,7 +136,7 @@ flowchart LR
   C --> D["4. 共享审计账本（~/.keepdroid/history/）"]
 ```
 
-- **死循环与重复挂载防护**：自动过滤虚拟内核文件系统（`/proc`、`/sys`、`/dev`、`selinuxfs`、`debugfs`），基于 `/proc/self/mountinfo` 对 Android 重复绑定挂载（`/storage/self`、`/mnt/runtime/*`、`/mnt/pass_through/*`、`/mnt/user/*`）去重，遍历绝不跟随符号链接，所有排除项明文入账。
+- **死循环与重复挂载防护**：自动过滤虚拟内核文件系统（`/proc`、`/sys`、`/dev`、`selinuxfs`、`debugfs`），基于 `/proc/self/mountinfo` 对 Android 重复绑定挂载（`/storage/self`、`/mnt/runtime/*`、`/mnt/pass_through/*`、`/mnt/user/*`）去重，遍历不跟随符号链接，所有排除项都会记入报告。
 - **macOS APFS 文件系统适配**：内置路径 Unicode NFC 归一化、自动过滤主机噪声文件（`.DS_Store`、`Thumbs.db`），并通过 `_keepdroid_meta/case-collisions.json` 无损解决大小写不敏感卷的同名冲突。
 - **多用户与外置存储无冲突落盘**：完整覆盖主存储（`emulated/0`）、双开/工作空间（`emulated/999`）与外置 SD/USB（`/storage/<UUID>`）：
 
