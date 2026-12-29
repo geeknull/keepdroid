@@ -8,9 +8,12 @@ updates:
       default-days: 7
     open-pull-requests-limit: 5
     groups:
-      rust-dependencies:
+      rust-minor-and-patch:
         patterns:
           - "*"
+        update-types:
+          - "minor"
+          - "patch"
 
   - package-ecosystem: "npm"
     directory: "/apps/desktop"
@@ -19,10 +22,17 @@ updates:
     cooldown:
       default-days: 7
     open-pull-requests-limit: 5
+    ignore:
+      # Re-enable once typescript-eslint supports TypeScript 7.x (currently <6.1.0).
+      - dependency-name: "typescript"
+        versions: [">=7.0.0"]
     groups:
-      frontend-dependencies:
+      frontend-minor-and-patch:
         patterns:
           - "*"
+        update-types:
+          - "minor"
+          - "patch"
 
   - package-ecosystem: "github-actions"
     directory: "/"
@@ -35,3 +45,6 @@ updates:
       github-actions:
         patterns:
           - "*"
+        update-types:
+          - "minor"
+          - "patch"
