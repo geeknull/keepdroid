@@ -239,7 +239,12 @@ pub fn extract_platform_tools_zip(
                 entry
                     .enclosed_name()
                     .ok_or_else(|| CoreError::ArchiveSecurityError {
-                        detail: format!("zip slip path traversal rejected: {}", entry.name()),
+                        detail: format!(
+                            "zip slip path traversal rejected: {}",
+                            entry
+                                .name()
+                                .unwrap_or_else(|_| String::from_utf8_lossy(entry.name_raw()))
+                        ),
                     })?;
 
             if enclosed
