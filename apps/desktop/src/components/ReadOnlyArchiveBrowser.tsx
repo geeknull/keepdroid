@@ -56,7 +56,7 @@ function computeLogicalAndroidPath(
   const normRoot = normalizePosix(rootLocalPath);
   const prefix = logicalRootPrefix ? normalizePosix(logicalRootPrefix) : "";
 
-  let rel = "";
+  let rel: string;
   if (normLocal === normRoot) {
     rel = "";
   } else if (normLocal.startsWith(`${normRoot}/`)) {
