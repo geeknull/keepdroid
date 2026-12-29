@@ -172,7 +172,10 @@ export default function App() {
   useEffect(() => {
     if (!openMenu) return;
     const onMouseDown = (e: MouseEvent): void => {
-      if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
+      if (
+        headerRef.current &&
+        (!(e.target instanceof Node) || !headerRef.current.contains(e.target))
+      ) {
         setOpenMenu(null);
       }
     };
@@ -191,7 +194,7 @@ export default function App() {
 
   useEffect(() => {
     const onContextMenu = (e: MouseEvent): void => {
-      const target = e.target as HTMLElement | null;
+      const target = e.target instanceof HTMLElement ? e.target : null;
       if (
         target?.closest("input, textarea, pre, code, [contenteditable='true'], .select-text, .select-all")
       ) {

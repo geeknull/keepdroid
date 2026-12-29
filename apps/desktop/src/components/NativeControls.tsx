@@ -39,7 +39,10 @@ export function NativeSelect<T extends string>({
   useEffect(() => {
     if (!open) return;
     const onMouseDown = (e: MouseEvent): void => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+      if (
+        rootRef.current &&
+        (!(e.target instanceof Node) || !rootRef.current.contains(e.target))
+      ) {
         setOpen(false);
       }
     };

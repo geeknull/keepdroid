@@ -22,10 +22,6 @@ updates:
     cooldown:
       default-days: 7
     open-pull-requests-limit: 5
-    ignore:
-      # Re-enable once typescript-eslint supports TypeScript 7.x (currently <6.1.0).
-      - dependency-name: "typescript"
-        versions: [">=7.0.0"]
     groups:
       frontend-minor-and-patch:
         patterns:

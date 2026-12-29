@@ -14,14 +14,17 @@ function readSavedWidths(storageKey: string, defaults: ColumnWidths): ColumnWidt
   try {
     const raw = window.localStorage.getItem(storageKey);
     if (!raw) return defaults;
-    const parsed = JSON.parse(raw) as Partial<ColumnWidths>;
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null) return defaults;
+    const rawSize = "sizeWidth" in parsed ? parsed.sizeWidth : undefined;
+    const rawModified = "modifiedWidth" in parsed ? parsed.modifiedWidth : undefined;
     const sizeWidth =
-      typeof parsed.sizeWidth === "number" && Number.isFinite(parsed.sizeWidth)
-        ? Math.max(64, Math.min(220, Math.round(parsed.sizeWidth)))
+      typeof rawSize === "number" && Number.isFinite(rawSize)
+        ? Math.max(64, Math.min(220, Math.round(rawSize)))
         : defaults.sizeWidth;
     const modifiedWidth =
-      typeof parsed.modifiedWidth === "number" && Number.isFinite(parsed.modifiedWidth)
-        ? Math.max(108, Math.min(260, Math.round(parsed.modifiedWidth)))
+      typeof rawModified === "number" && Number.isFinite(rawModified)
+        ? Math.max(108, Math.min(260, Math.round(rawModified)))
         : defaults.modifiedWidth;
     return { sizeWidth, modifiedWidth };
   } catch {

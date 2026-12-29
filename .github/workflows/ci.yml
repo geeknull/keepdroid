@@ -94,7 +94,7 @@ jobs:
       - name: Run TypeScript type check
         run: pnpm typecheck
 
-      - name: Run ESLint
+      - name: Run Oxlint
         run: pnpm lint
 
       - name: Build frontend bundle

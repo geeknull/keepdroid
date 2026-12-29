@@ -1306,8 +1306,8 @@ export function getAndroidDirectoryTip(
 
     // Recognize app package directories inside `Android/data/<pkg>`, `Android/obb/<pkg>`, `Android/media/<pkg>`.
     const sandboxPkgMatch = /^android\/(data|obb|media)\/([^/]+)$/.exec(relLower);
-    if (sandboxPkgMatch?.[1] && sandboxPkgMatch[2]) {
-      const bucket = sandboxPkgMatch[1] as "data" | "obb" | "media";
+    const bucket = sandboxPkgMatch?.[1];
+    if (sandboxPkgMatch?.[2] && (bucket === "data" || bucket === "obb" || bucket === "media")) {
       const pkgTip = lookupPackageTip(entryName, bucket, locale, devicePackages);
       if (pkgTip) {
         return pkgTip;
